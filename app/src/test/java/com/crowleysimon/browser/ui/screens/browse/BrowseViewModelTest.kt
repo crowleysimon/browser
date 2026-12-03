@@ -1,0 +1,417 @@
+package com.crowleysimon.browser.ui.screens.browse
+
+import android.content.Context
+import android.webkit.SslErrorHandler
+import android.webkit.WebView
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crowleysimon.browser.data.BookmarkEntity
+import com.crowleysimon.browser.data.BookmarkSource
+import com.crowleysimon.browser.data.BrowserDatabase
+import com.crowleysimon.browser.data.HistoryEntity
+import com.crowleysimon.browser.data.HistoryRepository
+import com.crowleysimon.browser.data.HistorySource
+import com.crowleysimon.browser.block.BlocklistState
+import com.crowleysimon.browser.settings.SettingsStore
+import com.crowleysimon.browser.web.BrowserWebChromeClient
+import com.crowleysimon.browser.web.BrowserWebViewClient
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Clock
+
+class RecordingHistorySource : HistorySource {
+    val visits = mutableListOf<Pair<String, String>>()
+    override fun recents(limit: Int): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
+    override fun all(): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
+    override fun candidates(query: String): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
+    override suspend fun recordVisit(url: String, title: String) { visits.add(url to title) }
+    override suspend fun clear() {}
+}
+
+class RecordingBookmarkSource : BookmarkSource {
+    val saved = mutableListOf<Pair<String, String>>()
+    override fun observeAll(): Flow<List<BookmarkEntity>> = MutableStateFlow(emptyList())
+    override fun candidates(query: String): Flow<List<BookmarkEntity>> = MutableStateFlow(emptyList())
+    override suspend fun save(url: String, title: String) { saved.add(url to title) }
+    override suspend fun delete(entity: BookmarkEntity) {}
+    override suspend fun findByUrl(url: String): BookmarkEntity? = null
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class BrowseViewModelTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+    private val history = RecordingHistorySource()
+    private val bookmarks = RecordingBookmarkSource()
+    private val viewModels = mutableListOf<BrowseViewModel>()
+    private lateinit var settings: SettingsStore
+    private lateinit var settingsScope: CoroutineScope
+    private var tempFile: File? = null
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        val file = File.createTempFile("settings-browse-", ".preferences_pb")
+        file.delete()
+        tempFile = file
+        settingsScope = CoroutineScope(testDispatcher + SupervisorJob())
+        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = settingsScope,
+            produceFile = { file },
+        )
+        settings = SettingsStore(dataStore)
+    }
+
+    @After
+    fun tearDown() {
+        // These scopes resume on Dispatchers.Main, and DataStore resumes them
+        // from its IO thread. Left running, a collection can read
+        // `Dispatchers.Main` after this class reset it, racing the next
+        // class's setMain/resetMain; kotlinx-coroutines-test then throws
+        // "Dispatchers.Main is used concurrently with setting it" there.
+        viewModels.forEach { it.viewModelScope.cancel() }
+        settingsScope.cancel()
+        tempFile?.delete()
+        Dispatchers.resetMain()
+    }
+
+    /** Every ViewModel this test builds, so [tearDown] can stop its work. */
+    private fun track(viewModel: BrowseViewModel): BrowseViewModel {
+        viewModels += viewModel
+        return viewModel
+    }
+
+    private fun vm(): BrowseViewModel =
+        track(BrowseViewModel(history, bookmarks, settings, BlocklistState()))
+
+    /**
+     * Reports a page title through the real chrome client, the way the
+     * WebView does: the title and the url of the page that reported it
+     * travel together.
+     */
+    private fun reportTitle(viewModel: BrowseViewModel, url: String, title: String) {
+        val webView = WebView(ApplicationProvider.getApplicationContext())
+        webView.loadUrl(url)
+        BrowserWebChromeClient(viewModel).onReceivedTitle(webView, title)
+    }
+
+    /** A handler instance for [BrowserWebViewClient.onReceivedSslError]. */
+    private fun sslHandler(): SslErrorHandler {
+        val constructor = SslErrorHandler::class.java.declaredConstructors
+            .first { it.parameterCount == 0 }
+        constructor.isAccessible = true
+        return constructor.newInstance() as SslErrorHandler
+    }
+
+    @Test
+    fun start_setsUrlAndProgress() {
+        val viewModel = vm()
+        viewModel.start("https://start.com")
+        assertEquals("https://start.com", viewModel.state.value.url)
+        assertEquals(0, viewModel.state.value.progress)
+    }
+
+    @Test
+    fun start_newUrl_clearsPreviousPageStateAndAllowsHistoryAgain() {
+        val viewModel = vm()
+        viewModel.start("https://badssl.com/")
+        reportTitle(viewModel, "https://badssl.com/", "Privacy error")
+        viewModel.onBlockedRequest()
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"""" + "x".repeat(200) + """"}"""
+        viewModel.onArticleExtracted(json)
+        compose.waitForIdle()
+        viewModel.onHttpRefused("http://badssl.com/")
+        viewModel.onLoadError("SSL error")
+
+        viewModel.start("https://www.theguardian.com/au")
+
+        assertEquals("https://www.theguardian.com/au", viewModel.state.value.url)
+        assertEquals(null, viewModel.state.value.error)
+        assertEquals(null, viewModel.state.value.refusedUrl)
+        assertEquals("", viewModel.state.value.title)
+        assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
+        assertEquals(null, viewModel.state.value.readerArticle)
+        assertEquals(0, viewModel.state.value.blockedCount)
+        assertEquals(0, viewModel.state.value.progress)
+        assertEquals(null, viewModel.state.value.status)
+        // A failed load must not suppress history for the page that replaced it.
+        reportTitle(viewModel, "https://www.theguardian.com/au", "News")
+        viewModel.onPageFinished("https://www.theguardian.com/au")
+        compose.waitForIdle()
+        assertEquals(listOf("https://www.theguardian.com/au" to "News"), history.visits)
+    }
+
+    @Test
+    fun progressAndTitle_forwardToState() {
+        val viewModel = vm()
+        viewModel.onProgress(40)
+        viewModel.onTitle("Hello")
+        assertEquals(40, viewModel.state.value.progress)
+        assertEquals("Hello", viewModel.state.value.title)
+    }
+
+    @Test
+    fun httpRefused_setsHttpsError() {
+        val viewModel = vm()
+        viewModel.onHttpRefused("http://insecure.com")
+        assertEquals(true, viewModel.state.value.error != null)
+        assertEquals("http://insecure.com", viewModel.state.value.refusedUrl)
+    }
+
+    @Test
+    fun loadError_setsError_retryClears() {
+        val viewModel = vm()
+        viewModel.onLoadError("net down")
+        assertTrue(viewModel.state.value.error != null)
+        viewModel.retry()
+        assertEquals(null, viewModel.state.value.error)
+    }
+
+    @Test
+    fun loadError_thenPageFinished_doesNotRecordVisit() {
+        val viewModel = vm()
+        viewModel.start("https://en.wikipedia.orgexample.com/")
+        viewModel.onTitle("Web page not available")
+        viewModel.onLoadError("net::ERR_NAME_NOT_RESOLVED")
+        // Android still delivers onPageFinished for the generated error page.
+        viewModel.onPageFinished("https://en.wikipedia.orgexample.com/")
+        compose.waitForIdle()
+        assertEquals(emptyList<Pair<String, String>>(), history.visits)
+    }
+
+    @Test
+    fun httpRefused_thenPageFinished_doesNotRecordVisit() {
+        val viewModel = vm()
+        viewModel.onHttpRefused("http://insecure.example/")
+        viewModel.onPageFinished("http://insecure.example/")
+        compose.waitForIdle()
+        assertEquals(emptyList<Pair<String, String>>(), history.visits)
+    }
+
+    @Test
+    fun sslError_afterPageFinished_doesNotLeaveVisitInRecents() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, BrowserDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .build()
+        try {
+            val viewModel = track(
+                BrowseViewModel(
+                    HistoryRepository(db.historyDao(), Clock.systemUTC()),
+                    bookmarks,
+                    settings,
+                    BlocklistState(),
+                ),
+            )
+            val webView = WebView(context)
+            val client = BrowserWebViewClient(
+                blocklist = { emptySet() },
+                blockingEnabled = { false },
+                events = viewModel,
+            )
+            viewModel.start("https://expired.badssl.com/")
+            webView.loadUrl("https://expired.badssl.com/")
+            // Android delivers the finish before the SSL error that cancels the
+            // expired certificate: the visit the finish wrote must be retracted,
+            // or a page that never loaded sits in Recents.
+            client.onPageFinished(webView, "https://expired.badssl.com/")
+            client.onReceivedSslError(webView, sslHandler(), null)
+            compose.waitForIdle()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(0, runBlocking { db.historyDao().count() })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun sslError_forAnotherPage_keepsTheFinishedPagesVisit() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, BrowserDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .build()
+        try {
+            val viewModel = track(
+                BrowseViewModel(
+                    HistoryRepository(db.historyDao(), Clock.systemUTC()),
+                    bookmarks,
+                    settings,
+                    BlocklistState(),
+                ),
+            )
+            val client = BrowserWebViewClient(
+                blocklist = { emptySet() },
+                blockingEnabled = { false },
+                events = viewModel,
+            )
+            viewModel.start("https://loaded.example/")
+            client.onPageFinished(WebView(context), "https://loaded.example/")
+            // The next navigation fails before it finishes: the visit the
+            // previous page earned belongs to that page, not to this failure.
+            val failing = WebView(context)
+            failing.loadUrl("https://expired.badssl.com/")
+            client.onReceivedSslError(failing, sslHandler(), null)
+            compose.waitForIdle()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(1, runBlocking { db.historyDao().count() })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun pageFinished_cleanLoad_recordsExactlyOnce() {
+        val viewModel = vm()
+        viewModel.start("https://example.com/")
+        reportTitle(viewModel, "https://example.com/", "Example Domain")
+        viewModel.onPageFinished("https://example.com/")
+        compose.waitForIdle()
+        assertEquals(listOf("https://example.com/" to "Example Domain"), history.visits)
+    }
+
+    @Test
+    fun loadError_retry_thenPageFinished_recordsExactlyOnce() {
+        val viewModel = vm()
+        viewModel.start("https://en.wikipedia.orgexample.com/")
+        viewModel.onLoadError("net down")
+        viewModel.onPageFinished("https://en.wikipedia.orgexample.com/")
+        compose.waitForIdle()
+        // Retry is a fresh attempt: a successful load after it records once.
+        viewModel.retry()
+        reportTitle(viewModel, "https://example.com/", "Example Domain")
+        viewModel.onPageFinished("https://example.com/")
+        compose.waitForIdle()
+        assertEquals(listOf("https://example.com/" to "Example Domain"), history.visits)
+    }
+
+    @Test
+    fun pageFinished_recordsVisit_andTracksCurrentUrl() {
+        val viewModel = vm()
+        viewModel.start("https://start.com")
+        reportTitle(viewModel, "https://visited.com", "Visited")
+        viewModel.onPageFinished("https://visited.com")
+        compose.waitForIdle()
+        assertEquals(listOf("https://visited.com" to "Visited"), history.visits)
+        assertEquals("https://visited.com", viewModel.currentUrl())
+    }
+
+    @Test
+    fun pageFinished_withoutATitleForThePage_recordsBlankNotThePreviousPagesTitle() {
+        val viewModel = vm()
+        reportTitle(viewModel, "https://a.example/", "A title")
+        // B's title has not arrived yet; A's must not be attached to B.
+        viewModel.onPageFinished("https://b.example/")
+        compose.waitForIdle()
+        assertEquals(listOf("https://b.example/" to ""), history.visits)
+    }
+
+    @Test
+    fun pageFinished_titledBeforeTheFinish_recordsTheTitleForThatPage() {
+        val viewModel = vm()
+        reportTitle(viewModel, "https://a.example/", "A title")
+        reportTitle(viewModel, "https://b.example/", "B title")
+        viewModel.onPageFinished("https://b.example/")
+        compose.waitForIdle()
+        assertEquals(listOf("https://b.example/" to "B title"), history.visits)
+    }
+
+    @Test
+    fun pageFinished_inReaderMode_doesNotRecordHistory() {
+        val viewModel = vm()
+        viewModel.start("https://article.com")
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"""" + "x".repeat(200) + """"}"""
+        viewModel.onArticleExtracted(json)
+        compose.waitForIdle()
+        val before = history.visits.size
+        viewModel.onPageFinished("https://article.com")
+        compose.waitForIdle()
+        assertEquals(before, history.visits.size)
+        assertEquals(BrowseMode.READER, viewModel.state.value.mode)
+    }
+
+    @Test
+    fun adjustZoom_clampsAtBounds() {
+        val viewModel = vm()
+        viewModel.adjustZoom(-10)
+        assertEquals(90, viewModel.state.value.zoom)
+        repeat(6) { viewModel.adjustZoom(-10) }
+        assertEquals(50, viewModel.state.value.zoom)
+        repeat(20) { viewModel.adjustZoom(10) }
+        assertEquals(200, viewModel.state.value.zoom)
+    }
+
+    @Test
+    fun saveBookmark_savesAndSetsStatus() {
+        val viewModel = vm()
+        viewModel.start("https://a.com")
+        viewModel.onTitle("A")
+        viewModel.saveBookmark()
+        compose.waitForIdle()
+        assertEquals(listOf("https://a.com" to "A"), bookmarks.saved)
+        assertEquals("saved", viewModel.state.value.status)
+    }
+
+    @Test
+    fun articleExtracted_usable_entersReaderMode() {
+        val viewModel = vm()
+        viewModel.start("https://a.com")
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"""" + "x".repeat(200) + """"}"""
+        viewModel.onArticleExtracted(json)
+        compose.waitForIdle()
+        assertEquals(BrowseMode.READER, viewModel.state.value.mode)
+        assertEquals("T", viewModel.state.value.readerArticle?.title)
+    }
+
+    @Test
+    fun articleExtracted_unusable_staysWebWithMessage() {
+        val viewModel = vm()
+        viewModel.start("https://a.com")
+        viewModel.onArticleExtracted("""{"title":"T","textContent":"short"}""")
+        compose.waitForIdle()
+        assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
+        assertEquals("no_article", viewModel.state.value.status)
+    }
+
+    @Test
+    fun exitReader_returnsToWebAndBumpsReloadToken() {
+        val viewModel = vm()
+        viewModel.start("https://a.com")
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"""" + "x".repeat(200) + """"}"""
+        viewModel.onArticleExtracted(json)
+        compose.waitForIdle()
+        viewModel.exitReader()
+        compose.waitForIdle()
+        assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
+        assertEquals(1, viewModel.state.value.reloadToken)
+    }
+}

@@ -1,0 +1,138 @@
+<resources>
+    <string name="app_name">Browser</string>
+
+    <!-- Home -->
+    <string name="home_address">Address · Search</string>
+    <string name="home_filter_bookmarks">Bookmarks</string>
+    <string name="home_filter_recents">Recents</string>
+    <string name="home_empty_recents">No pages visited yet</string>
+    <string name="home_empty_recents_hint">Visit a page and it will appear here</string>
+    <string name="home_empty_bookmarks">No bookmarks yet</string>
+    <string name="home_empty_bookmarks_hint">Press OK on a page, then 2 to save one</string>
+    <string name="home_subtitle_recents">Recently visited</string>
+    <string name="home_subtitle_bookmarks">Saved pages</string>
+
+    <!-- Shared actions / hints -->
+    <string name="hint_more">More</string>
+    <string name="hint_filter">Filter</string>
+    <string name="hint_read">Read</string>
+    <string name="hint_web">Web</string>
+    <string name="hint_night">Night</string>
+    <string name="hint_save">Save</string>
+    <string name="hint_address">Address</string>
+    <string name="hint_zoom">Aa</string>
+    <string name="hint_links">Links</string>
+    <string name="hint_reload">Reload</string>
+    <string name="hint_open">Open</string>
+    <string name="hint_close">Close</string>
+    <string name="hint_tabs">Tabs</string>
+    <string name="hint_new_tab">New tab</string>
+    <string name="hint_close_tab">Close tab</string>
+    <string name="hint_open_new_tab">New tab</string>
+    <string name="hint_go">Go</string>
+    <string name="hint_adjust">Adjust</string>
+    <string name="hint_suggestions">Suggestions</string>
+    <string name="hint_digits">123 / symbols</string>
+    <string name="hint_hide_keyboard">Hide keyboard</string>
+
+    <!-- More -->
+    <string name="more_title">More</string>
+    <string name="more_open_bookmarks">Bookmarks</string>
+    <string name="more_open_history">History</string>
+    <string name="more_open_settings">Settings</string>
+    <string name="more_delete_bookmark">Delete bookmark</string>
+    <string name="more_clear_history">Clear history</string>
+
+    <!-- Address -->
+    <string name="address_hint">Search or type URL</string>
+    <string name="address_search_for">Search for %1$s</string>
+    <string name="address_go_to">Go to %1$s</string>
+    <string name="address_no_matches">No matches — press OK to search</string>
+    <string name="hint_field">Field</string>
+
+    <!-- Browse -->
+    <string name="browse_error_title">Page failed to load</string>
+    <string name="browse_error_https">HTTPS only — this site is not available over a secure connection</string>
+    <string name="browse_error_retry_hint">Press OK to retry, Back to leave</string>
+    <string name="browse_error_edit_hint">Press OK to edit the address, Back to leave</string>
+    <string name="browse_error_retry_action">Retry</string>
+    <string name="browse_error_edit_action">Edit address</string>
+    <string name="browse_reader_no_article">No readable article found on this page</string>
+    <string name="browse_links_empty">No links on this page</string>
+    <string name="browse_links_hint">1-9 or OK opens a link</string>
+    <string name="browse_saved">Saved to bookmarks</string>
+    <string name="browse_opened_in_new_tab">Opened in new tab</string>
+    <string name="browse_no_feed_app">No feed or podcast app installed</string>
+    <string name="browse_tab_indicator">Tab %1$d/%2$d</string>
+
+    <!-- Page More -->
+    <string name="page_more_title">Page actions</string>
+    <string name="page_more_share_page">Share page</string>
+    <string name="page_more_save_article">Save article to Notes</string>
+    <string name="page_more_subscribe_feed">Subscribe to feed</string>
+    <string name="page_more_subscribe_feed_named">Subscribe: %1$s</string>
+    <string name="page_more_chooser_share">Share via</string>
+    <string name="page_more_chooser_subscribe">Subscribe via</string>
+
+    <!-- Tabs -->
+    <string name="tabs_title">Tabs</string>
+    <string name="tabs_empty">No open tabs</string>
+    <string name="tabs_empty_hint">Press * to open a new tab</string>
+    <string name="tabs_current_badge">Current</string>
+    <string name="home_hint_tabs">Tabs (%1$d)</string>
+
+    <!-- Lists -->
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="history_title">History</string>
+    <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="history_empty">No history yet</string>
+    <string name="delete_confirm_title">Delete this bookmark?</string>
+    <string name="delete_confirm_button">Delete</string>
+    <string name="clear_history_confirm_title">Clear all history?</string>
+    <string name="clear_history_confirm_button">Clear</string>
+    <string name="clear_history_confirm_message">All visited pages will be removed</string>
+    <string name="confirm_cancel">Cancel</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_search_engine">Search engine</string>
+    <string name="settings_text_zoom">Text zoom</string>
+    <string name="settings_blocklist">Ad blocking</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_update_blocklist">Update blocklist</string>
+    <string name="settings_blocklist_updated">Updated %1$s</string>
+    <string name="settings_blocklist_never">Never updated</string>
+    <string name="settings_blocklist_failed">Update failed — check connection</string>
+    <string name="settings_night_mode">Night mode</string>
+    <string name="settings_hint_bar">Hint bar</string>
+    <string name="hint_style_default">Default</string>
+    <string name="hint_style_compact">Compact</string>
+    <string name="hint_style_off">Off</string>
+    <string name="settings_clear_history">Clear history</string>
+    <string name="settings_licences">Licences</string>
+    <string name="settings_follow_family">Follow family</string>
+
+    <!-- Licences -->
+    <string name="licences_title">Licences</string>
+
+    <!-- Engine names -->
+    <string name="engine_duckduckgo">DuckDuckGo</string>
+    <string name="engine_startpage">Startpage</string>
+    <string name="engine_google">Google</string>
+    <string name="engine_bing">Bing</string>
+
+    <!-- Plurals -->
+    <plurals name="browse_blocked_count">
+        <item quantity="one">%1$d blocked</item>
+        <item quantity="other">%1$d blocked</item>
+    </plurals>
+    <plurals name="browse_feeds_found">
+        <item quantity="one">%1$d feed found — press 7</item>
+        <item quantity="other">%1$d feeds found — press 7</item>
+    </plurals>
+    <plurals name="tabs_open_count">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+</resources>

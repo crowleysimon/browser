@@ -1,0 +1,109 @@
+package com.crowleysimon.browser.web
+
+import java.io.ByteArrayInputStream
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+
+/**
+ * The one WebView client: HTTPS-only gate, host-based ad blocking (returns an
+ * empty 200 for blocked hosts), error/progress/title plumbing.
+ *
+ * [blocklist]/[blockingEnabled] are accessors so one instance sees list
+ * updates; Task 9 swaps in the real matcher and counter.
+ */
+class BrowserWebViewClient(
+    private val blocklist: () -> Set<String>,
+    private val blockingEnabled: () -> Boolean,
+    private val events: ClientEvents,
+) : WebViewClient() {
+
+    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+        val url = request?.url?.toString() ?: return false
+        if (UrlRules.isExternalFeedScheme(url)) {
+            events.onExternalFeedUrl(url)
+            return true
+        }
+        if (UrlRules.requiresHttpsRefusal(url)) {
+            events.onHttpRefused(url)
+            return true
+        }
+        return false
+    }
+
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+        if (!blockingEnabled()) return null
+        val host = request?.url?.host?.lowercase() ?: return null
+        if (host.isEmpty()) return null
+        val hosts = blocklist()
+        if (isBlockedHost(host, hosts)) {
+            events.onBlockedRequest()
+            return WebResourceResponse(
+                /* mimeType = */ "text/plain",
+                /* encoding = */ "utf-8",
+                /* data = */ ByteArrayInputStream(ByteArray(0)),
+            )
+        }
+        return null
+    }
+
+    /** Task 9 replaces this with [BlocklistRules.isBlocked] (parent domains). */
+    private fun isBlockedHost(host: String, hosts: Set<String>): Boolean {
+        var candidate: String = host
+        while (candidate.isNotEmpty()) {
+            if (candidate in hosts) return true
+            val dot = candidate.indexOf('.')
+            if (dot == -1) return false
+            candidate = candidate.substring(dot + 1)
+        }
+        return false
+    }
+
+    override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: android.webkit.WebResourceError?,
+    ) {
+        if (request?.isForMainFrame == true) {
+            events.onLoadError(error?.description?.toString() ?: "page error")
+        }
+    }
+
+    /**
+     * Deprecated variant retained deliberately: it fires for main-frame errors
+     * only, which is the gate the JVM seam tests can exercise without mocks.
+     */
+    @Deprecated("main-frame-only seam; request variant above handles sub-frames")
+    override fun onReceivedError(
+        view: WebView?,
+        errorCode: Int,
+        description: String?,
+        failingUrl: String?,
+    ) {
+        events.onLoadError(description ?: "page error")
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        errorResponse: WebResourceResponse?,
+    ) {
+        if (request?.isForMainFrame == true) {
+            events.onLoadError("HTTP ${errorResponse?.statusCode ?: -1}")
+        }
+    }
+
+    override fun onReceivedSslError(
+        view: WebView?,
+        handler: android.webkit.SslErrorHandler?,
+        error: android.net.http.SslError?,
+    ) {
+        handler?.cancel()
+        events.onSslError(view?.url ?: "")
+    }
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        events.onPageFinished(url ?: return)
+    }
+}
