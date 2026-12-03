@@ -17,10 +17,11 @@ class Navigator @Inject constructor() {
     val top: Screen get() = _stack.last()
 
     /**
-     * Save keys of screens removed from the back stack (via [pop] or
-     * [removeWhere]). BrowserRoot observes this to evict the corresponding
-     * saved Compose state from the [SaveableStateHolder], so a re-pushed
-     * screen cannot restore a stale focused row.
+     * Save keys of [Screen.evictOnPop] screens removed from the back stack (via
+     * [pop] or [removeWhere]). BrowserRoot observes this to evict the
+     * corresponding saved Compose state from the [SaveableStateHolder], so a
+     * re-pushed player-like screen cannot restore a stale focused row. Screens
+     * that keep focus memory across a pop are deliberately not recorded.
      */
     private val _poppedKeys = mutableStateListOf<String>()
     val poppedKeys: SnapshotStateList<String> = _poppedKeys
@@ -116,7 +117,8 @@ class Navigator @Inject constructor() {
 
     fun pop() {
         if (_stack.size > 1) {
-            _poppedKeys.add(_stack.last().saveKey())
+            val popped = _stack.last()
+            if (popped.evictOnPop) _poppedKeys.add(popped.saveKey())
             _stack.removeAt(_stack.lastIndex)
             entryTokens.removeAt(entryTokens.lastIndex)
         }
@@ -132,7 +134,7 @@ class Navigator @Inject constructor() {
     fun removeWhere(predicate: (Screen) -> Boolean) {
         for (i in _stack.lastIndex downTo 1) {
             if (predicate(_stack[i])) {
-                _poppedKeys.add(_stack[i].saveKey())
+                if (_stack[i].evictOnPop) _poppedKeys.add(_stack[i].saveKey())
                 _stack.removeAt(i)
                 entryTokens.removeAt(i)
             }

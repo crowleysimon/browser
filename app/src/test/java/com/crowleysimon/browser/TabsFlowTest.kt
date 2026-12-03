@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -96,10 +97,13 @@ class TabsFlowTest : FlowTestBase() {
         assertTop(Screen.Browse("https://one.example/"))
         composeRule.onNodeWithText("Tab 1/2").assertIsDisplayed()
 
-        // Open Tabs again and close the focused tab with #.
+        // Open Tabs again. The switcher is player-like: a fresh entry selects
+        // the active tab (one), not the row remembered from the last visit
+        // (two), so # closes the tab the user is actually on.
         key(KeyEvent.KEYCODE_0)
         assertTop(Screen.Tabs)
         awaitText(str(R.string.tabs_title))
+        composeRule.onNodeWithText("1 one.example").assertIsSelected()
         key(KeyEvent.KEYCODE_POUND)
 
         assertEquals(1, tabManager.state.value.count)

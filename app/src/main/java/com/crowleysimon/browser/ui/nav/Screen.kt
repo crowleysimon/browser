@@ -7,6 +7,14 @@ package com.crowleysimon.browser.ui.nav
 sealed interface Screen {
     fun saveKey(): String
 
+    /**
+     * True when saving this screen's Compose state past a pop would resurrect a
+     * stale row. Player-like screens always open on their primary control, so
+     * a fresh push must re-seed instead (guidelines §1). Menu screens keep
+     * their focus memory across a pop, so they leave this false.
+     */
+    val evictOnPop: Boolean get() = false
+
     data object Home : Screen {
         override fun saveKey(): String = "home"
     }
@@ -48,5 +56,10 @@ sealed interface Screen {
 
     data object Tabs : Screen {
         override fun saveKey(): String = "tabs"
+
+        // The switcher is player-like: `#` acts on the focused row, so a fresh
+        // push must select the active tab rather than a row remembered from
+        // the previous visit (which may no longer be active).
+        override val evictOnPop: Boolean = true
     }
 }
