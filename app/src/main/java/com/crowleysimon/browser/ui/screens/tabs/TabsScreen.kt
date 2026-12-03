@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,11 +46,20 @@ fun TabsScreen(
 ) {
     val controller = LocalAppController.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var selected by rememberSaveable { mutableIntStateOf(state.activeIndex) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    // Tracks whether this entry has seeded `selected` from the active tab, so
+    // focus memory survives while the screen stays on the back stack but a
+    // freshly pushed entry re-seeds instead of restoring a stale row.
+    var seeded by rememberSaveable { mutableStateOf(false) }
     val overrideOwner = remember { Any() }
 
     LaunchedEffect(state.rows.size) {
-        selected = selected.coerceIn(0, state.rows.lastIndex.coerceAtLeast(0))
+        if (!seeded && state.rows.isNotEmpty()) {
+            selected = state.activeIndex.coerceIn(0, state.rows.lastIndex.coerceAtLeast(0))
+            seeded = true
+        } else {
+            selected = selected.coerceIn(0, state.rows.lastIndex.coerceAtLeast(0))
+        }
     }
 
     val closeSelected: () -> Unit = {

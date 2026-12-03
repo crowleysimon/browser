@@ -16,6 +16,15 @@ class Navigator @Inject constructor() {
     val stack: SnapshotStateList<Screen> = _stack
     val top: Screen get() = _stack.last()
 
+    /**
+     * Save keys of screens removed from the back stack (via [pop] or
+     * [removeWhere]). BrowserRoot observes this to evict the corresponding
+     * saved Compose state from the [SaveableStateHolder], so a re-pushed
+     * screen cannot restore a stale focused row.
+     */
+    private val _poppedKeys = mutableStateListOf<String>()
+    val poppedKeys: SnapshotStateList<String> = _poppedKeys
+
     private val entryTokens = mutableListOf(0L)
     private var nextEntryToken = 1L
     private var addressPrefill: String? = null
@@ -107,6 +116,7 @@ class Navigator @Inject constructor() {
 
     fun pop() {
         if (_stack.size > 1) {
+            _poppedKeys.add(_stack.last().saveKey())
             _stack.removeAt(_stack.lastIndex)
             entryTokens.removeAt(entryTokens.lastIndex)
         }
@@ -122,6 +132,7 @@ class Navigator @Inject constructor() {
     fun removeWhere(predicate: (Screen) -> Boolean) {
         for (i in _stack.lastIndex downTo 1) {
             if (predicate(_stack[i])) {
+                _poppedKeys.add(_stack[i].saveKey())
                 _stack.removeAt(i)
                 entryTokens.removeAt(i)
             }

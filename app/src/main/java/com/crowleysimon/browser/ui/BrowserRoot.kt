@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import com.crowleysimon.browser.ui.nav.Navigator
@@ -42,6 +43,13 @@ fun BrowserRoot(navigator: Navigator) {
     }
 
     val stateHolder = rememberSaveableStateHolder()
+
+    // Evict saved Compose state for screens that have left the back stack, so a
+    // re-pushed screen cannot restore a stale focused row (family guidelines §1).
+    LaunchedEffect(navigator.poppedKeys.size) {
+        navigator.poppedKeys.forEach { key -> stateHolder.removeState(key) }
+    }
+
     CompositionLocalProvider(LocalNavigator provides navigator) {
         BrowserRootShell {
             when (val screen = navigator.stack.last()) {
