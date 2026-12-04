@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -157,19 +158,24 @@ class ContractsFlowTest : FlowTestBase() {
     // ------------------------------------------------ CTR-01 focus memory
 
     @Test
-    fun moreRemembersItsSelectedRowAcrossAPop() {
+    fun moreStartsOnItsFirstRowAfterAPop() {
         history(page, "Alpha", 1_000L)
         awaitHome()
         openMore()
+        // The 0048 case: the previous visit left the Settings row (row 3)
+        // focused, which must not survive the pop.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("2 ${str(R.string.more_open_history)}").assertIsSelected()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.onNodeWithText("3 ${str(R.string.more_open_settings)}").assertIsSelected()
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
         openMore()
 
-        // The remembered selection is the row the menu would act on.
-        composeRule.onNodeWithText("2 ${str(R.string.more_open_history)}").assertIsSelected()
+        // More is player-like: a fresh push re-seeds to row 1, so the first
+        // key press cannot act on the row the previous visit left focused.
+        composeRule.onNodeWithText("1 ${str(R.string.more_open_bookmarks)}").assertIsSelected()
+        composeRule.onNodeWithText("3 ${str(R.string.more_open_settings)}").assertIsNotSelected()
     }
 
     @Test

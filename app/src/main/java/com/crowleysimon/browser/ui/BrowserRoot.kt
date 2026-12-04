@@ -44,9 +44,10 @@ fun BrowserRoot(navigator: Navigator) {
 
     val stateHolder = rememberSaveableStateHolder()
 
-    // Evict saved Compose state for the player-like screens that opt in via
-    // Screen.evictOnPop, so a re-pushed one cannot restore a stale focused row
-    // (family guidelines §1). Menu screens keep focus memory across a pop.
+    // Evict saved Compose state for the screens that opt in via
+    // Screen.evictOnPop (Tabs and More), so a re-pushed one cannot restore a
+    // stale focused row (family guidelines §1). Screens still meant to keep
+    // focus memory across a pop, such as Settings and Licences, leave it false.
     LaunchedEffect(navigator.poppedKeys.size) {
         navigator.poppedKeys.toList().forEach { key -> stateHolder.removeState(key) }
         navigator.poppedKeys.clear()

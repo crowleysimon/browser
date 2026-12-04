@@ -420,10 +420,11 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
         awaitHome()
         assertTop(Screen.Home)
-        // Selection is remembered per saveKey, so opening the menu again must
-        // still carry row 2 — not fall back to row 1.
+        // More is player-like: a fresh push opens on row 1 rather than carrying
+        // the row the previous visit left focused.
         key(KeyEvent.KEYCODE_STAR)
         assertTop(Screen.More(HomeFilter.RECENTS, "https://one.example/"))
+        composeRule.onNodeWithText("1 ${str(R.string.more_open_bookmarks)}").assertIsSelected()
     }
 
     @Test

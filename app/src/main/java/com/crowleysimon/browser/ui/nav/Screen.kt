@@ -9,9 +9,9 @@ sealed interface Screen {
 
     /**
      * True when saving this screen's Compose state past a pop would resurrect a
-     * stale row. Player-like screens always open on their primary control, so
-     * a fresh push must re-seed instead (guidelines §1). Menu screens keep
-     * their focus memory across a pop, so they leave this false.
+     * stale row. Player-like screens always open on a deterministic row, so a
+     * fresh push must re-seed instead (guidelines §1). Screens that keep focus
+     * memory across a pop leave this false.
      */
     val evictOnPop: Boolean get() = false
 
@@ -25,6 +25,11 @@ sealed interface Screen {
 
     data class More(val homeFilter: HomeFilter, val focusedUrl: String? = null) : Screen {
         override fun saveKey(): String = "more"
+
+        // A fresh More entry always opens on row 1. Remembering the previous
+        // visit's row would let the first key press act on a menu entry the
+        // user is no longer looking at (the 0048 Settings row-3 case).
+        override val evictOnPop: Boolean = true
     }
 
     data object Bookmarks : Screen {

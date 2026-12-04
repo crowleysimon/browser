@@ -25,6 +25,24 @@ class NavigatorTest {
     }
 
     @Test
+    fun pop_recordsOnlyTheScreensThatMustStartFreshOnRePush() {
+        val navigator = Navigator()
+
+        navigator.push(Screen.More(HomeFilter.RECENTS, null))
+        navigator.pop()
+        assertEquals(listOf("more"), navigator.poppedKeys.toList())
+
+        // Settings is meant to keep its focus memory across a pop.
+        navigator.push(Screen.Settings)
+        navigator.pop()
+        assertEquals(listOf("more"), navigator.poppedKeys.toList())
+
+        navigator.push(Screen.Tabs)
+        navigator.pop()
+        assertEquals(listOf("more", "tabs"), navigator.poppedKeys.toList())
+    }
+
+    @Test
     fun savedState_restoresTheWholeStackAndEveryScreenArgument() {
         val navigator = Navigator()
         navigator.push(Screen.More(HomeFilter.BOOKMARKS, "https://saved.example/"))
