@@ -403,6 +403,38 @@ class BrowseViewModelTest {
     }
 
     @Test
+    fun pageFinished_onDifferentPage_clearsTransientStatus() {
+        val viewModel = vm()
+        viewModel.start("https://results.example/")
+        // A refused extraction leaves a page-scoped transient message...
+        viewModel.onArticleExtracted("""{"title":"T","textContent":"short"}""")
+        compose.waitForIdle()
+        assertEquals("no_article", viewModel.state.value.status)
+
+        // ...but a different page replacing this one clears it; in-page link
+        // navigation never calls start(), so onPageFinished is the boundary.
+        viewModel.onPageFinished("https://en.wikipedia.org/wiki/Example")
+        compose.waitForIdle()
+        assertEquals(null, viewModel.state.value.status)
+    }
+
+    @Test
+    fun articleExtracted_afterRejectedExtraction_clearsNoArticleStatus() {
+        val viewModel = vm()
+        viewModel.start("https://a.com")
+        viewModel.onArticleExtracted("""{"title":"T","textContent":"short"}""")
+        compose.waitForIdle()
+        assertEquals("no_article", viewModel.state.value.status)
+
+        // A retry that succeeds on the same page must not keep the refusal.
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"""" + "x".repeat(200) + """"}"""
+        viewModel.onArticleExtracted(json)
+        compose.waitForIdle()
+        assertEquals(BrowseMode.READER, viewModel.state.value.mode)
+        assertEquals(null, viewModel.state.value.status)
+    }
+
+    @Test
     fun exitReader_returnsToWebAndBumpsReloadToken() {
         val viewModel = vm()
         viewModel.start("https://a.com")

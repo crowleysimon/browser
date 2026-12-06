@@ -13,6 +13,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -193,6 +194,49 @@ class ReaderFlowTest : FlowTestBase() {
             "a failed extraction must not have switched the screen to reader mode",
             shadowOf(webView).lastEvaluatedJavascript.contains("Readability"),
         )
+    }
+
+    // ------------------------------------------- transient status is page-scoped
+
+    /**
+     * The probe path: Reader refuses on the results page, a numbered link
+     * opens a new page on the same WebView (in-page navigation never calls
+     * `start()`), Reader then succeeds — and the transient "no readable
+     * article" message from the results page must not survive.
+     */
+    @Test
+    fun noArticleMessageIsGoneAfterOpeningALinkAndEnteringReader() {
+        val webView = openPage()
+        val articleUrl = "https://en.wikipedia.org/wiki/Example"
+
+        // Refuse on the results page: the transient message appears...
+        deliver(starRunsExtraction(webView), "null")
+        awaitText(str(R.string.browse_reader_no_article))
+
+        // ...then a numbered link opens a new page on the same WebView.
+        key(KeyEvent.KEYCODE_5)
+        val shadow = shadowOf(webView)
+        assertTrue(
+            "5 on a page must ask the page to number its links",
+            shadow.lastEvaluatedJavascript.contains("data-keypad-link"),
+        )
+        val linkCallback = shadow.lastEvaluatedJavascriptCallback
+        assertNotNull("link mode must install the result callback", linkCallback)
+        composeRule.runOnUiThread {
+            linkCallback!!.onReceiveValue(JSONObject.quote(JSONArray().put(articleUrl).toString()))
+        }
+        composeRule.waitForIdle()
+
+        key(KeyEvent.KEYCODE_1)
+        assertEquals(articleUrl, shadowOf(webView).lastLoadedUrl)
+        // The real WebView reports the new page finishing.
+        pageEvent(webView) { it.webViewClient.onPageFinished(it, articleUrl) }
+
+        // Enter Reader on the new page; the stale refusal must not survive.
+        deliver(starRunsExtraction(webView), JSONObject.quote(articleJson))
+        awaitReaderLoad(webView)
+
+        awaitGone(str(R.string.browse_reader_no_article))
     }
 
     // ------------------------------------------------------- no double history

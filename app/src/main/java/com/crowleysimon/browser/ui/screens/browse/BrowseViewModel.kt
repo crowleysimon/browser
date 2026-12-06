@@ -253,7 +253,9 @@ class BrowseViewModel @Inject constructor(
         // A page navigation (for example a touch on a numbered link) replaces
         // the document the overlay was drawn on; stale numbers must not stay.
         if (_state.value.linkMode) exitLinkMode()
-        _state.value = _state.value.copy(progress = 100, url = url)
+        // status is page-scoped: a new page replacing this one must not keep
+        // the previous page's transient message (e.g. a stale no-article).
+        _state.value = _state.value.copy(progress = 100, url = url, status = null)
         // Reader loads (base-URL template) must not re-record history (spec §7).
         if (_state.value.mode == BrowseMode.READER) return
         // A failed load finishes on its error page too; recording that would
@@ -368,7 +370,12 @@ class BrowseViewModel @Inject constructor(
     fun onArticleExtracted(json: String) {
         val article = com.crowleysimon.browser.reader.ReaderEngine.parseArticleJson(json)
         if (article != null && com.crowleysimon.browser.reader.ReaderEngine.isArticleUsable(article)) {
-            _state.value = _state.value.copy(mode = BrowseMode.READER, readerArticle = article)
+            // A successful (re)extraction clears any earlier no-article status.
+            _state.value = _state.value.copy(
+                mode = BrowseMode.READER,
+                readerArticle = article,
+                status = null,
+            )
         } else {
             _state.value = _state.value.copy(status = "no_article")
         }
