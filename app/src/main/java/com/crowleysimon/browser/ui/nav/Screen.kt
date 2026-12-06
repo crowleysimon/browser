@@ -21,6 +21,12 @@ sealed interface Screen {
 
     data object Address : Screen {
         override fun saveKey(): String = "address"
+
+        // The bar is a transient entry screen: a fresh push opens with the
+        // field empty and the suggestion selection on row 1. Remembering the
+        // previous visit's index would let the first ▼ act on a row the user
+        // is no longer looking at (guidelines §1).
+        override val evictOnPop: Boolean = true
     }
 
     data class More(val homeFilter: HomeFilter, val focusedUrl: String? = null) : Screen {

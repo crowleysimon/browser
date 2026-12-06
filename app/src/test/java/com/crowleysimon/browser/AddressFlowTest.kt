@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -355,6 +356,39 @@ class AddressFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         openAddress()
         composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+    }
+
+    @Test
+    fun theSuggestionSelectionStartsFreshAfterAPop() {
+        // Two history rows so the empty field lists them (newest first) and a
+        // selection of row 2 exists to go stale.
+        history("https://news.example/one", "Latest news one", 3_000L)
+        history("https://news.example/two", "Latest news two", 2_000L)
+        awaitText(str(R.string.app_name))
+        openAddress()
+        awaitText("Latest news one")
+
+        // First visit: Down enters the list on row 1, the next Down puts the
+        // selection on row 2, so the pop carries index 1.
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.onNodeWithText("Latest news two").assertIsSelected()
+
+        // Focus is on the list, so this Back is BrowserRoot's and pops.
+        key(KeyEvent.KEYCODE_BACK)
+        awaitText(str(R.string.app_name))
+        assertTop(Screen.Home)
+
+        openAddress()
+        awaitText("Latest news one")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+
+        // The bar is a transient entry screen (guidelines §1): a fresh push
+        // re-seeds to row 1, so the first ▼ cannot land on the row the
+        // previous visit left focused — the stale-index case.
+        composeRule.onNodeWithText("Latest news one").assertIsSelected()
+        composeRule.onNodeWithText("Latest news two").assertIsNotSelected()
     }
 
     // ------------------------------------------------------------- the IME gate
