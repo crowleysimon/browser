@@ -308,6 +308,37 @@ class BrowseScreenRenderTest {
     }
 
     @Test
+    fun browseScreen_httpRefusal_stripShowsTheRefusedUrlInsteadOfThePreviousPage() {
+        navigator.push(Screen.Browse("https://one.example/"))
+        val vm = vm()
+        show(url = "https://one.example/", vm = vm)
+
+        // The page the refusal arrives from: its title, host, blocked count
+        // and saved message are all on the strip before the refusal.
+        vm.onTitle("Previous page")
+        repeat(2) { vm.onBlockedRequest() }
+        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+        compose.onNodeWithText("2 blocked", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
+
+        // An http navigation from that page is refused (the
+        // shouldOverrideUrlLoading path): no start() reset runs, so the
+        // previous page's identity must not linger above the error pane.
+        vm.onHttpRefused("http://insecure.example/")
+        compose.waitForIdle()
+
+        compose.onNodeWithText(str(R.string.browse_error_https)).assertIsDisplayed()
+        compose.onNodeWithText("http://insecure.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("blocked", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.browse_saved)).assertCountEquals(0)
+    }
+
+    @Test
     fun browseScreen_httpsRefusal_showsTheHttpsOnlyMessageInsteadOfThePage() {
         navigator.push(Screen.Browse("http://insecure.example"))
         val vm = vm()

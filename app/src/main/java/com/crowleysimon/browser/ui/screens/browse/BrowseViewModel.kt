@@ -301,15 +301,37 @@ class BrowseViewModel @Inject constructor(
         _state.value = _state.value.copy(status = "no_feed_app")
     }
 
+    // The error pane replaces the page, so the previous page's identity must
+    // not linger in the strip above it. An http refusal arrives from
+    // BrowserWebViewClient without a start() reset, so each handler drops
+    // the page-scoped fields here. Deliberately not touched: `url` (the
+    // session's last page, still the retry/reload target; onPageFinished
+    // fills in a failing destination) and `progress` (changing it would
+    // fire the night-CSS effect on the hidden WebView). StatusStrip renders
+    // the refused/failing destination while an error shows, so a late
+    // title/blocked callback cannot resurrect the old page there either.
     override fun onHttpRefused(url: String) {
         loadFailed = true
         retractRecordedVisit(url)
-        _state.value = _state.value.copy(refusedUrl = url, error = "insecure")
+        _state.value = _state.value.copy(
+            title = "",
+            blockedCount = 0,
+            refusedUrl = url,
+            error = "insecure",
+            status = null,
+            feeds = emptyList(),
+        )
     }
 
     override fun onLoadError(description: String) {
         loadFailed = true
-        _state.value = _state.value.copy(error = description)
+        _state.value = _state.value.copy(
+            title = "",
+            blockedCount = 0,
+            error = description,
+            status = null,
+            feeds = emptyList(),
+        )
     }
 
     override fun onSslError(url: String) {
@@ -319,7 +341,13 @@ class BrowseViewModel @Inject constructor(
         // this page's visit -- an earlier page that finished for real keeps
         // its own.
         retractRecordedVisit(url)
-        _state.value = _state.value.copy(error = "SSL error")
+        _state.value = _state.value.copy(
+            title = "",
+            blockedCount = 0,
+            error = "SSL error",
+            status = null,
+            feeds = emptyList(),
+        )
     }
 
     /**

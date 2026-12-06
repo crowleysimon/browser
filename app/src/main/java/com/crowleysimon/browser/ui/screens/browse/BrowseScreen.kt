@@ -617,8 +617,18 @@ private fun StatusStrip(state: BrowseState) {
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
+        // The error pane replaces the page: name the refused/failing
+        // destination instead of the page it replaced, and suppress the
+        // page-scoped lines below (links, progress, status, feeds, blocked
+        // count) that belong to that replaced page. The tab indicator is
+        // session state, not page identity, so it stays.
+        val showingError = state.error != null
         Text(
-            text = state.title.ifBlank { state.url },
+            text = if (showingError) {
+                state.refusedUrl ?: state.url
+            } else {
+                state.title.ifBlank { state.url }
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -626,10 +636,10 @@ private fun StatusStrip(state: BrowseState) {
         // A page title must not hide a cross-domain redirect; when it replaces
         // the URL, keep the resolved host visible beneath it.
         val host = UrlRules.hostOf(state.url)
-        if (state.title.isNotBlank() && host != null) {
+        if (!showingError && state.title.isNotBlank() && host != null) {
             MutedText(text = host)
         }
-        if (state.linkMode) {
+        if (!showingError && state.linkMode) {
             val target = state.links.getOrNull(state.selectedLink)
             if (target == null) {
                 MutedText(text = stringResource(R.string.browse_links_empty))
@@ -643,7 +653,7 @@ private fun StatusStrip(state: BrowseState) {
                 MutedText(text = stringResource(R.string.browse_links_hint))
             }
         }
-        if (state.progress < 100) {
+        if (!showingError && state.progress < 100) {
             LinearWavyProgressIndicator(
                 progress = { state.progress / 100f },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -658,7 +668,7 @@ private fun StatusStrip(state: BrowseState) {
                 ),
             )
         }
-        if (state.status != null) {
+        if (!showingError && state.status != null) {
             MutedText(
                 text = when (state.status) {
                     "no_article" -> stringResource(R.string.browse_reader_no_article)
@@ -669,7 +679,7 @@ private fun StatusStrip(state: BrowseState) {
                 },
             )
         }
-        if (state.feeds.isNotEmpty()) {
+        if (!showingError && state.feeds.isNotEmpty()) {
             MutedText(
                 text = androidx.compose.ui.res.pluralStringResource(
                     R.plurals.browse_feeds_found,
@@ -678,7 +688,7 @@ private fun StatusStrip(state: BrowseState) {
                 ),
             )
         }
-        if (state.blockedCount > 0) {
+        if (!showingError && state.blockedCount > 0) {
             MutedText(
                 text = androidx.compose.ui.res.pluralStringResource(
                     R.plurals.browse_blocked_count,
