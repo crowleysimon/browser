@@ -2,6 +2,7 @@ package com.crowleysimon.browser.data
 
 import java.time.Clock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /**
  * Read/write surface for visited pages. Interfaces so ViewModels can be tested
@@ -36,7 +37,7 @@ class HistoryRepository(
     private val clock: Clock,
 ) : HistorySource {
     override suspend fun recordVisit(url: String, title: String) {
-        val existing = dao.findByUrl(url)
+        val existing = dao.all().first().firstOrNull { it.url == url }
         val resolvedTitle = title.ifBlank { existing?.title ?: "" }
         dao.upsert(HistoryEntity(stableIdFor(url), url, resolvedTitle, clock.millis()))
         dao.prune(CAP)
