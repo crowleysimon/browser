@@ -379,7 +379,7 @@ fun AddressScreen(
                     ),
                 )
                 hasSuggestions -> buildList {
-                    add(Hint(key = "OK", label = stringResource(R.string.hint_open), onClick = activate))
+                    add(Hint(key = "OK", label = stringResource(R.string.hint_open), onClick = { viewModel.activateFocused(state.suggestions.getOrNull(selected)) }))
                     // Up only returns to the field from the first row; on any
                     // other row it steps up through the list, so the bar must
                     // not promise Field where it cannot go.

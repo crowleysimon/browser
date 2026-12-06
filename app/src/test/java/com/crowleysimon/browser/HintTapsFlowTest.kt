@@ -3,8 +3,10 @@ package com.crowleysimon.browser
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -120,6 +122,27 @@ class HintTapsFlowTest : FlowTestBase() {
 
         assertTop(Screen.Home)
         awaitHome()
+    }
+
+    @Test
+    fun addressOpenHintOpensTheSelectedSuggestion() {
+        history("https://news.example/story", "Example news story", 1_000L)
+        awaitHome()
+        openAddress()
+        composeRule.waitForIdle()
+        awaitText("Example news story")
+
+        // Move focus into the list so the bar advertises Open for the selected row.
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Example news story").assertIsSelected()
+
+        // The visible OK hint must open that selected suggestion, not re-run the
+        // typed-text branch (which has nothing typed here).
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.waitForIdle()
+
+        assertTop(Screen.Browse("https://news.example/story"))
     }
 
     // --------------------------------------------------------------- Browse
