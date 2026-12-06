@@ -580,7 +580,9 @@ class BrowseFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.app_name))
 
-        // Newest first, and the label is the title the page reported.
+        // Newest first, and the label is the title the page reported. The row
+        // lands through Home's async flow, so wait for it before asserting.
+        awaitText("1 Fresh page")
         composeRule.onNodeWithText("1 Fresh page").assertIsDisplayed()
         composeRule.onNodeWithText("https://fresh.example/").assertIsDisplayed()
     }

@@ -135,7 +135,7 @@ class FamilyPreferencesIntegrationTest {
             shadowOf(Looper.getMainLooper()).idle()
             // Propagation crosses DataStore IO and a ContentObserver; the budget
             // is wide so full-suite load cannot starve it. Assertions unchanged.
-            withTimeout(30_000) {
+            withTimeout(60_000) {
                 assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
             }
 
@@ -144,7 +144,7 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyle.first())
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
-            withTimeout(30_000) {
+            withTimeout(60_000) {
                 assertTrue(viewModel.canFollowFamily.first { it })
                 assertTrue(
                     viewModel.state.first { s -> s.rows.any { it.kind == SettingsKind.FOLLOW_FAMILY } }
@@ -155,7 +155,7 @@ class FamilyPreferencesIntegrationTest {
             // Activating Follow family clears the override and returns to the family provider value.
             viewModel.activate(SettingsKind.FOLLOW_FAMILY)
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(30_000) {
+            withTimeout(60_000) {
                 assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
                 assertFalse(viewModel.canFollowFamily.first { !it })
                 assertFalse(

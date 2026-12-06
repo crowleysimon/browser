@@ -28,11 +28,23 @@ object ReaderEngine {
         if (title.isBlank() && content.isBlank() && textContent.isBlank()) return null
         return Article(
             title = title,
-            byline = obj.optString("byline", "").ifBlank { null },
-            siteName = obj.optString("siteName", "").ifBlank { null },
+            byline = optStringOrNull(obj, "byline"),
+            siteName = optStringOrNull(obj, "siteName"),
             contentHtml = content,
             textContent = textContent,
         )
+    }
+
+    /**
+     * Optional metadata string, or null when absent: a missing key, a JSON null,
+     * a blank value, or the literal "null" all mean absent. Android's org.json
+     * renders a present-but-null value as the string "null" rather than the
+     * fallback, so both shapes must be treated as absent.
+     */
+    private fun optStringOrNull(obj: JSONObject, key: String): String? {
+        if (obj.isNull(key)) return null
+        val value = obj.optString(key, "")
+        return if (value.isBlank() || value.equals("null", ignoreCase = true)) null else value
     }
 
     private val paragraphRegex =

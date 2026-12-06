@@ -72,6 +72,17 @@ class ReaderEngineTest {
     }
 
     @Test
+    fun parseArticleJson_jsonNullBylineIsNull() {
+        val parsed = ReaderEngine.parseArticleJson(
+            """{"title":"T","byline":null,"siteName":null,"content":"<p>x</p>","textContent":"some text"}""",
+        )
+        assertNull(parsed?.byline)
+        assertNull(parsed?.siteName)
+        val html = ReaderTemplate.render(parsed!!, dark = false)
+        assertFalse(html.contains("""<div class="byline">"""))
+    }
+
+    @Test
     fun parseArticleJson_nullAndGarbageReturnNull() {
         assertNull(ReaderEngine.parseArticleJson("null"))
         assertNull(ReaderEngine.parseArticleJson("{}"))
