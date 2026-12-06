@@ -36,6 +36,20 @@ class UrlRulesTest {
     }
 
     @Test
+    fun isLikelyUrl_acceptsIpv4HostsAndNormalizesThem() {
+        assertTrue(UrlRules.isLikelyUrl("192.168.1.1"))
+        assertTrue(UrlRules.isLikelyUrl("192.168.1.1:8080/admin"))
+        assertEquals("https://192.168.1.1", UrlRules.normalize("192.168.1.1"))
+        assertEquals(
+            "https://192.168.1.1:8080/admin",
+            UrlRules.normalize("192.168.1.1:8080/admin"),
+        )
+        // Version numbers and invalid octets remain searches.
+        assertFalse(UrlRules.isLikelyUrl("1.5"))
+        assertFalse(UrlRules.isLikelyUrl("999.1.1.1"))
+    }
+
+    @Test
     fun normalize_prefixesHttpsToBareDomains() {
         assertEquals("https://example.com", UrlRules.normalize("example.com"))
         assertEquals("https://example.com/path", UrlRules.normalize("example.com/path"))

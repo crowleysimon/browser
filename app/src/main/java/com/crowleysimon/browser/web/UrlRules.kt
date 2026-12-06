@@ -8,6 +8,9 @@ import java.net.URI
  */
 object UrlRules {
     private val bareDomain = Regex("""^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:\d+)?(/.*)?$""")
+    private val ipv4Host = Regex(
+        """^(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(?::\d+)?(?:/.*)?$""",
+    )
     private val localhost = Regex("""^localhost(:\d+)?(/.*)?$""", RegexOption.IGNORE_CASE)
     private val explicitScheme = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""")
     private val externalFeedSchemes = setOf("feed", "itpc", "pcast", "podcast", "podcasts")
@@ -18,6 +21,7 @@ object UrlRules {
         if (text.isEmpty()) return false
         if (text.contains(' ') || text.contains('\t')) return false
         if (explicitScheme.containsMatchIn(text)) return true
+        if (ipv4Host.matches(text)) return true
         // Numeric versions like 1.5 are not domains.
         if (text.all { it.isDigit() || it == '.' }) return false
         return bareDomain.matches(text) || localhost.matches(text)
