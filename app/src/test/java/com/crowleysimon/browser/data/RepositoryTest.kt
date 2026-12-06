@@ -71,6 +71,18 @@ class RepositoryTest {
     }
 
     @Test
+    fun recordVisit_keepsExistingTitleWhenNewTitleIsBlank() = runTest {
+        historyRepo.recordVisit("https://a.com", "A")
+        val later = fixed.plusSeconds(60)
+        val laterRepo = HistoryRepository(db.historyDao(), Clock.fixed(later, ZoneId.of("UTC")))
+        laterRepo.recordVisit("https://a.com", "")
+        val rows = historyRepo.recents(50).first()
+        assertEquals(1, rows.size)
+        assertEquals("A", rows[0].title)
+        assertEquals(later.toEpochMilli(), rows[0].visitedAt)
+    }
+
+    @Test
     fun bookmarkSave_isIdempotentPerUrl() = runTest {
         bookmarkRepo.save("https://a.com", "A")
         bookmarkRepo.save("https://a.com", "A2")

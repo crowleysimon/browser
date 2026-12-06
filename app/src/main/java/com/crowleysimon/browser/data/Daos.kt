@@ -23,6 +23,9 @@ interface HistoryDao {
     )
     fun candidates(query: String): Flow<List<HistoryEntity>>
 
+    @Query("SELECT * FROM history WHERE url = :url LIMIT 1")
+    suspend fun findByUrl(url: String): HistoryEntity?
+
     @Query("DELETE FROM history WHERE url = :url")
     suspend fun deleteByUrl(url: String)
 

@@ -591,7 +591,9 @@ class BrowseFlowTest : FlowTestBase() {
         pageEvent { it.webViewClient.onPageFinished(it, page) }
 
         // The seeded row is upserted by its stable id, so one visit means one row.
-        assertEquals(1, runBlocking { database.historyDao().count() })
+        val rows = historyRows()
+        assertEquals(1, rows.size)
+        assertEquals("Alpha", rows[0].title)
     }
 
     @Test

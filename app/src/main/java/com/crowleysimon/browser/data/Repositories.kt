@@ -36,7 +36,9 @@ class HistoryRepository(
     private val clock: Clock,
 ) : HistorySource {
     override suspend fun recordVisit(url: String, title: String) {
-        dao.upsert(HistoryEntity(stableIdFor(url), url, title, clock.millis()))
+        val existing = dao.findByUrl(url)
+        val resolvedTitle = title.ifBlank { existing?.title ?: "" }
+        dao.upsert(HistoryEntity(stableIdFor(url), url, resolvedTitle, clock.millis()))
         dao.prune(CAP)
     }
 
