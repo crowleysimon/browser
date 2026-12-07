@@ -149,7 +149,7 @@ class BrowseViewModelTest {
         viewModel.onArticleExtracted(json)
         compose.waitForIdle()
         viewModel.onHttpRefused("http://badssl.com/")
-        viewModel.onLoadError("SSL error")
+        viewModel.onLoadError("https://badssl.com/", "SSL error")
 
         viewModel.start("https://www.theguardian.com/au")
 
@@ -189,10 +189,32 @@ class BrowseViewModelTest {
     @Test
     fun loadError_setsError_retryClears() {
         val viewModel = vm()
-        viewModel.onLoadError("net down")
+        viewModel.onLoadError("https://example.com/", "net down")
         assertTrue(viewModel.state.value.error != null)
         viewModel.retry()
         assertEquals(null, viewModel.state.value.error)
+    }
+
+    @Test
+    fun loadError_movesUrlToTheFailingDestination() {
+        val viewModel = vm()
+        viewModel.start("https://previous.example/")
+
+        viewModel.onLoadError("https://failing.example/", "net down")
+
+        // The strip names the destination the error replaced, not the page
+        // that was still current when the callback arrived.
+        assertEquals("https://failing.example/", viewModel.state.value.url)
+    }
+
+    @Test
+    fun sslError_movesUrlToTheFailingDestination() {
+        val viewModel = vm()
+        viewModel.start("https://previous.example/")
+
+        viewModel.onSslError("https://expired.example/")
+
+        assertEquals("https://expired.example/", viewModel.state.value.url)
     }
 
     @Test
@@ -200,7 +222,10 @@ class BrowseViewModelTest {
         val viewModel = vm()
         viewModel.start("https://en.wikipedia.orgexample.com/")
         viewModel.onTitle("Web page not available")
-        viewModel.onLoadError("net::ERR_NAME_NOT_RESOLVED")
+        viewModel.onLoadError(
+            "https://en.wikipedia.orgexample.com/",
+            "net::ERR_NAME_NOT_RESOLVED",
+        )
         // Android still delivers onPageFinished for the generated error page.
         viewModel.onPageFinished("https://en.wikipedia.orgexample.com/")
         compose.waitForIdle()
@@ -303,7 +328,7 @@ class BrowseViewModelTest {
     fun loadError_retry_thenPageFinished_recordsExactlyOnce() {
         val viewModel = vm()
         viewModel.start("https://en.wikipedia.orgexample.com/")
-        viewModel.onLoadError("net down")
+        viewModel.onLoadError("https://en.wikipedia.orgexample.com/", "net down")
         viewModel.onPageFinished("https://en.wikipedia.orgexample.com/")
         compose.waitForIdle()
         // Retry is a fresh attempt: a successful load after it records once.

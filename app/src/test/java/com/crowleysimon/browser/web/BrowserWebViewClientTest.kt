@@ -21,6 +21,7 @@ class FakeEvents : ClientEvents {
     val titles = mutableListOf<String>()
     val finishedUrls = mutableListOf<String>()
     val refusedUrls = mutableListOf<String>()
+    val errorUrls = mutableListOf<String>()
     val errors = mutableListOf<String>()
     var blocked = 0
 
@@ -28,7 +29,10 @@ class FakeEvents : ClientEvents {
     override fun onTitle(title: String) { titles.add(title) }
     override fun onPageFinished(url: String) { finishedUrls.add(url) }
     override fun onHttpRefused(url: String) { refusedUrls.add(url) }
-    override fun onLoadError(description: String) { errors.add(description) }
+    override fun onLoadError(url: String, description: String) {
+        errorUrls.add(url)
+        errors.add(description)
+    }
     override fun onBlockedRequest() { blocked++ }
 }
 
@@ -83,6 +87,8 @@ class BrowserWebViewClientTest {
         client(events).onReceivedError(webView(), -1, "net down", "https://a.com")
         assertEquals(1, events.errors.size)
         assertEquals("net down", events.errors[0])
+        // The sink needs the failing destination, not just the reason.
+        assertEquals(listOf("https://a.com"), events.errorUrls)
     }
 
     @Test

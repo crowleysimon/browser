@@ -116,7 +116,7 @@ class FeedDiscoveryTest {
                 override fun onTitle(title: String) {}
                 override fun onPageFinished(url: String) {}
                 override fun onHttpRefused(url: String) { refusedUrls += url }
-                override fun onLoadError(description: String) {}
+                override fun onLoadError(url: String, description: String) {}
                 override fun onBlockedRequest() {}
                 override fun onExternalFeedUrl(url: String) { externalUrls += url }
             },

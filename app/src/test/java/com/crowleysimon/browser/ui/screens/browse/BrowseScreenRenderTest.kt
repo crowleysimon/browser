@@ -339,6 +339,46 @@ class BrowseScreenRenderTest {
     }
 
     @Test
+    fun browseScreen_loadError_stripShowsTheFailingUrlInsteadOfThePreviousPage() {
+        navigator.push(Screen.Browse("https://one.example/"))
+        val vm = vm()
+        show(url = "https://one.example/", vm = vm)
+
+        vm.onTitle("Previous page")
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
+
+        // An in-page navigation fails: the failing page's onPageFinished may
+        // never arrive, so the error callback itself must name the destination.
+        vm.onLoadError("https://failing.example/", "net down")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("https://failing.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun browseScreen_sslError_stripShowsTheFailingUrlInsteadOfThePreviousPage() {
+        navigator.push(Screen.Browse("https://one.example/"))
+        val vm = vm()
+        show(url = "https://one.example/", vm = vm)
+
+        vm.onTitle("Previous page")
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
+
+        // The certificate is rejected while the previous page was current; the
+        // strip must name the page that failed, not the one it replaced.
+        vm.onSslError("https://expired.example/")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("https://expired.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
+    }
+
+    @Test
     fun browseScreen_httpsRefusal_showsTheHttpsOnlyMessageInsteadOfThePage() {
         navigator.push(Screen.Browse("http://insecure.example"))
         val vm = vm()
@@ -361,7 +401,7 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
 
-        vm.onLoadError("net down")
+        vm.onLoadError("https://example.org", "net down")
         compose.waitForIdle()
 
         // The pane stacks the title and the reason into one Text.
@@ -376,7 +416,7 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
 
-        vm.onLoadError("net down")
+        vm.onLoadError("https://example.org", "net down")
         compose.waitForIdle()
 
         // The error pane is the screen's shortest state: without a weighted
@@ -433,7 +473,7 @@ class BrowseScreenRenderTest {
 
         // A generic load failure retries on OK, matching the pane's wording.
         vm.retry()
-        vm.onLoadError("net down")
+        vm.onLoadError("https://example.org", "net down")
         compose.waitForIdle()
 
         compose.onNode(
@@ -447,7 +487,7 @@ class BrowseScreenRenderTest {
         navigator.push(Screen.Browse("https://example.org"))
         val vm = vm()
         show(vm = vm)
-        vm.onLoadError("net down")
+        vm.onLoadError("https://example.org", "net down")
         compose.waitForIdle()
 
         pressDpad(KeyEvent.KEYCODE_5)
@@ -496,7 +536,7 @@ class BrowseScreenRenderTest {
         navigator.push(Screen.Browse("https://example.org"))
         val vm = vm()
         show(vm = vm)
-        vm.onLoadError("net down")
+        vm.onLoadError("https://example.org", "net down")
         compose.waitForIdle()
 
         // The bar now repeats the pane's label, so target the pane's button.

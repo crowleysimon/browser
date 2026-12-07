@@ -66,7 +66,7 @@ class BrowserWebViewClient(
         error: android.webkit.WebResourceError?,
     ) {
         if (request?.isForMainFrame == true) {
-            events.onLoadError(error?.description?.toString() ?: "page error")
+            events.onLoadError(request.url.toString(), error?.description?.toString() ?: "page error")
         }
     }
 
@@ -81,7 +81,7 @@ class BrowserWebViewClient(
         description: String?,
         failingUrl: String?,
     ) {
-        events.onLoadError(description ?: "page error")
+        events.onLoadError(failingUrl ?: "", description ?: "page error")
     }
 
     override fun onReceivedHttpError(
@@ -90,7 +90,7 @@ class BrowserWebViewClient(
         errorResponse: WebResourceResponse?,
     ) {
         if (request?.isForMainFrame == true) {
-            events.onLoadError("HTTP ${errorResponse?.statusCode ?: -1}")
+            events.onLoadError(request.url.toString(), "HTTP ${errorResponse?.statusCode ?: -1}")
         }
     }
 

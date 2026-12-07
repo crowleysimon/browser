@@ -304,12 +304,14 @@ class BrowseViewModel @Inject constructor(
     // The error pane replaces the page, so the previous page's identity must
     // not linger in the strip above it. An http refusal arrives from
     // BrowserWebViewClient without a start() reset, so each handler drops
-    // the page-scoped fields here. Deliberately not touched: `url` (the
-    // session's last page, still the retry/reload target; onPageFinished
-    // fills in a failing destination) and `progress` (changing it would
-    // fire the night-CSS effect on the hidden WebView). StatusStrip renders
-    // the refused/failing destination while an error shows, so a late
-    // title/blocked callback cannot resurrect the old page there either.
+    // the page-scoped fields here. The failing destination also moves into
+    // `url`: the failing page's onPageFinished may never arrive (or may have
+    // arrived before the failure), so waiting for it would leave the strip
+    // naming the page the error replaced. `progress` is deliberately left
+    // alone (changing it would fire the night-CSS effect on the hidden
+    // WebView). StatusStrip renders the refused/failing destination while an
+    // error shows, so a late title/blocked callback cannot resurrect the old
+    // page there either.
     override fun onHttpRefused(url: String) {
         loadFailed = true
         retractRecordedVisit(url)
@@ -323,9 +325,10 @@ class BrowseViewModel @Inject constructor(
         )
     }
 
-    override fun onLoadError(description: String) {
+    override fun onLoadError(url: String, description: String) {
         loadFailed = true
         _state.value = _state.value.copy(
+            url = url.ifEmpty { _state.value.url },
             title = "",
             blockedCount = 0,
             error = description,
@@ -342,6 +345,7 @@ class BrowseViewModel @Inject constructor(
         // its own.
         retractRecordedVisit(url)
         _state.value = _state.value.copy(
+            url = url.ifEmpty { _state.value.url },
             title = "",
             blockedCount = 0,
             error = "SSL error",

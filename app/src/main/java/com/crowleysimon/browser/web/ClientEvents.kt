@@ -21,7 +21,14 @@ interface ClientEvents {
 
     fun onPageFinished(url: String)
     fun onHttpRefused(url: String)
-    fun onLoadError(description: String)
+
+    /**
+     * A main-frame load of [url] failed with [description]. [url] is the
+     * destination that failed, not the page it was navigating away from: the
+     * failing document's own `onPageFinished` may be absent or may arrive
+     * later, so the sink cannot rely on it to learn where the error happened.
+     */
+    fun onLoadError(url: String, description: String)
 
     /**
      * A main-frame load of [url] failed its TLS check. Kept apart from
@@ -29,7 +36,7 @@ interface ClientEvents {
      * first, so a sink that records visits has to retract the one it wrote.
      */
     fun onSslError(url: String) {
-        onLoadError("SSL error")
+        onLoadError(url, "SSL error")
     }
 
     fun onBlockedRequest()
