@@ -163,9 +163,10 @@ class ConfirmDialogFlowTest : FlowTestBase() {
 
         // The pending confirmation is saved state, so the dialog comes back
         // with the recreated Activity rather than being dropped by openFor().
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
+        awaitText(str(R.string.clear_history_confirm_title))
 
         key(KeyEvent.KEYCODE_CALL)
+        composeRule.waitForIdle()
 
         assertTop(Screen.More(HomeFilter.RECENTS, "https://two.example/"))
         composeRule.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()

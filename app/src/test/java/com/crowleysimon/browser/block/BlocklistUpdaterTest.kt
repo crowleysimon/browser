@@ -5,7 +5,7 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -64,7 +64,7 @@ class BlocklistUpdaterTest {
         )
 
     @Test
-    fun update_validList_writesAtomicallyRefreshesAndReturnsCount() = runTest {
+    fun update_validList_writesAtomicallyRefreshesAndReturnsCount() = runBlocking {
         val list = "a.com\nb.com\n\n# comment\nc.com\n"
         server.enqueue(MockResponse().setBody(list))
         server.start()
@@ -78,7 +78,7 @@ class BlocklistUpdaterTest {
     }
 
     @Test
-    fun update_tooSmallList_fails() = runTest {
+    fun update_tooSmallList_fails() = runBlocking {
         server.enqueue(MockResponse().setBody("a.com\nb.com\n"))
         server.start()
         val result = updater(minHosts = 3000).update(url = server.url("/list").toString())
@@ -86,7 +86,7 @@ class BlocklistUpdaterTest {
     }
 
     @Test
-    fun update_htmlBody_fails() = runTest {
+    fun update_htmlBody_fails() = runBlocking {
         server.enqueue(
             MockResponse().setBody("<html><body>" + "h.com\n".repeat(3000) + "</body></html>"),
         )
@@ -96,7 +96,7 @@ class BlocklistUpdaterTest {
     }
 
     @Test
-    fun update_httpError_fails() = runTest {
+    fun update_httpError_fails() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(500))
         server.start()
         val result = updater(minHosts = 3).update(url = server.url("/list").toString())
@@ -104,7 +104,7 @@ class BlocklistUpdaterTest {
     }
 
     @Test
-    fun update_connectionRefused_fails() = runTest {
+    fun update_connectionRefused_fails() = runBlocking {
         server.start()
         val port = server.url("/").port
         server.shutdown()
