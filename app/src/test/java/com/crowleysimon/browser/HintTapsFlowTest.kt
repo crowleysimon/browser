@@ -85,6 +85,7 @@ class HintTapsFlowTest : FlowTestBase() {
     fun homeMoreHintPushesMoreCarryingTheFocusedUrl() {
         history(page, "Alpha", 1_000L)
         awaitHome()
+        awaitText("1 Alpha")
 
         // `* More` is wired to controller.handleKey(Star), the same call the
         // key makes; the selected row's url rides along for the destructive

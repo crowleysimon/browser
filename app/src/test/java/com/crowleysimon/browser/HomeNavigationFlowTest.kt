@@ -57,6 +57,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun homeListsTheHistorySeededIntoTheRealDatabase() {
         threePages()
         awaitHome()
+        awaitText("1 Charlie")
 
         // Newest first and numbered from 1: the order the real DAO returns,
         // rendered through the real HomeViewModel.

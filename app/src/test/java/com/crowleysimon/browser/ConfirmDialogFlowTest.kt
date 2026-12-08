@@ -117,6 +117,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
     fun clearHistoryFromMoreAsksBeforeDeletingAndCancelsSafely() {
         twoHistoryRows()
         awaitText(str(R.string.app_name))
+        awaitText("1 Second visit")
         openClearHistoryFromMore()
 
         // The dialog says what it will do, and nothing is gone yet.
