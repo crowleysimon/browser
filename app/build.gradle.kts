@@ -111,6 +111,12 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    forkEvery = 100
+    maxHeapSize = "2048m"
+}
+
 androidComponents {
     beforeVariants { variantBuilder ->
         variantBuilder.androidTest.enable = false
