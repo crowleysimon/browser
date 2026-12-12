@@ -286,12 +286,12 @@ fun BrowseScreen(
             if (state.linkMode) {
                 when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (firstPress) moveLink(-1)
+                        moveLink(-1)
                         true
                     }
 
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (firstPress) moveLink(1)
+                        moveLink(1)
                         true
                     }
 

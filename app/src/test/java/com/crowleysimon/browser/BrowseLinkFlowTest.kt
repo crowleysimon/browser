@@ -119,4 +119,25 @@ class BrowseLinkFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Address)
     }
+
+    @Test
+    fun heldUpAndDownRepeatWhileMovingLinkCursor() {
+        val webView = openPage()
+        key(KeyEvent.KEYCODE_5)
+        val links = listOf(
+            "https://example.com/1",
+            "https://example.com/2",
+            "https://example.com/3",
+        )
+        deliverLinks(webView, JSONArray(links))
+        composeRule.onNodeWithText(links[0]).assertIsDisplayed()
+
+        // A held Down stream (repeatCount 0, 1) steps twice to the third link.
+        held(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 1)
+        composeRule.onNodeWithText(links[2]).assertIsDisplayed()
+
+        // A held Up stream (repeatCount 0, 1) steps back to the first link.
+        held(KeyEvent.KEYCODE_DPAD_UP, repeats = 1)
+        composeRule.onNodeWithText(links[0]).assertIsDisplayed()
+    }
 }
