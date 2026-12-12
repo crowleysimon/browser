@@ -140,4 +140,21 @@ class BrowseLinkFlowTest : FlowTestBase() {
         held(KeyEvent.KEYCODE_DPAD_UP, repeats = 1)
         composeRule.onNodeWithText(links[0]).assertIsDisplayed()
     }
+
+    @Test
+    fun backExitsLinkModeWithoutLeavingPageAndRestoresPageMoreShortcut() {
+        val webView = openPage()
+        key(KeyEvent.KEYCODE_5)
+        deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
+        composeRule.onNodeWithText(firstLink).assertIsDisplayed()
+
+        // Back exits link mode while keeping the page open.
+        key(KeyEvent.KEYCODE_BACK)
+        assertTop(Screen.Browse(page))
+        composeRule.onNodeWithText(str(R.string.hint_address)).assertIsDisplayed()
+
+        // Shortcut 7 opens PageMore again once out of link mode.
+        key(KeyEvent.KEYCODE_7)
+        assertTop(Screen.PageMore)
+    }
 }
