@@ -175,6 +175,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun digitOneOnTheAddressRowOpensTheFirstRecent() {
         threePages()
         awaitHome()
+        awaitText("1 Charlie")
 
         // The numbered badge is drawn on the row while the address row owns the
         // focus ring, so the digit it advertises must work in exactly that

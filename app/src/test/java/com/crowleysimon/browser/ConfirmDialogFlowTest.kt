@@ -245,6 +245,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         composeRule.onNodeWithText(str(R.string.delete_confirm_button)).performClick()
 
         awaitGone(str(R.string.delete_confirm_title))
+        composeRule.waitUntil(5_000) { bookmarkCount() == 1 }
         assertEquals(1, bookmarkCount())
         // The survivor is the newer save, renumbered to row 1.
         composeRule.onNodeWithText("1 Other saved").assertIsDisplayed()
