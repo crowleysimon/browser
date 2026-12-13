@@ -101,6 +101,7 @@ fun BrowseScreen(
     val openLink: (String) -> Unit = { url ->
         if (!UrlRules.requiresHttpsRefusal(url)) {
             viewModel.exitLinkMode()
+            viewModel.leaveReaderForNavigation()
             webView.evaluateJavascript(LinkMode.clearJs(), null)
             webView.loadUrl(url)
         }

@@ -253,9 +253,21 @@ class BrowseViewModel @Inject constructor(
         // A page navigation (for example a touch on a numbered link) replaces
         // the document the overlay was drawn on; stale numbers must not stay.
         if (_state.value.linkMode) exitLinkMode()
+        val previousUrl = _state.value.url
+        val leavingReaderForNewPage =
+            _state.value.mode == BrowseMode.READER &&
+                url.isNotEmpty() &&
+                url != "about:blank" &&
+                url != previousUrl
         // status is page-scoped: a new page replacing this one must not keep
         // the previous page's transient message (e.g. a stale no-article).
-        _state.value = _state.value.copy(progress = 100, url = url, status = null)
+        _state.value = _state.value.copy(
+            progress = 100,
+            url = url,
+            status = null,
+            mode = if (leavingReaderForNewPage) BrowseMode.WEB else _state.value.mode,
+            readerArticle = if (leavingReaderForNewPage) null else _state.value.readerArticle,
+        )
         // Reader loads (base-URL template) must not re-record history (spec §7).
         if (_state.value.mode == BrowseMode.READER) return
         // A failed load finishes on its error page too; recording that would
@@ -471,6 +483,15 @@ class BrowseViewModel @Inject constructor(
             mode = BrowseMode.WEB,
             readerArticle = null,
             reloadToken = _state.value.reloadToken + 1,
+        )
+    }
+
+    /** Leaves reader mode when navigating away to a new page, without reloading the previous page. */
+    fun leaveReaderForNavigation() {
+        if (_state.value.mode != BrowseMode.READER) return
+        _state.value = _state.value.copy(
+            mode = BrowseMode.WEB,
+            readerArticle = null,
         )
     }
 
