@@ -347,6 +347,7 @@ class ContractsFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
         openBookmarks()
+        awaitText("1 Saved page")
 
         composeRule.onNodeWithText("1 Saved page").performClick()
 

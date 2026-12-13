@@ -79,6 +79,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
+        awaitText("1 Visited page")
         composeRule.onNodeWithText("1 Visited page").assertIsDisplayed()
 
         // Down hands focus from the address row to the filter chip, which owns
@@ -92,6 +93,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
             .assertIsSelected()
         composeRule.onNodeWithText(str(R.string.home_subtitle_bookmarks), substring = true)
             .assertIsDisplayed()
+        awaitText("1 Saved page")
         composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
         composeRule.onNodeWithText("Visited page").assertDoesNotExist()
 
@@ -345,6 +347,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
         assertTop(Screen.Bookmarks)
         composeRule.onNodeWithText(str(R.string.bookmarks_title)).assertIsDisplayed()
+        awaitText("1 Saved page")
         composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
         composeRule.onNodeWithText("Visited page").assertDoesNotExist()
     }
