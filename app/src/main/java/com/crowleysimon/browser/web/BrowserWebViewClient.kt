@@ -100,7 +100,7 @@ class BrowserWebViewClient(
         error: android.net.http.SslError?,
     ) {
         handler?.cancel()
-        events.onSslError(view?.url ?: "")
+        events.onSslError(error?.url?.takeIf { it.isNotEmpty() } ?: view?.url ?: "")
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {

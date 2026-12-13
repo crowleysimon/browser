@@ -267,7 +267,23 @@ fun AddressScreen(
                             // erasing; edit the text here and consume the key so
                             // the IME cannot. Repeats count, so a held key keeps
                             // erasing.
-                            viewModel.onTextChange(state.text.dropLast(1))
+                            val currentText = fieldValue.text
+                            val sel = fieldValue.selection
+                            val (newText, newCursor) = if (!sel.collapsed) {
+                                val start = sel.min.coerceIn(0, currentText.length)
+                                val end = sel.max.coerceIn(start, currentText.length)
+                                currentText.removeRange(start, end) to start
+                            } else if (sel.start > 0) {
+                                val pos = sel.start.coerceAtMost(currentText.length)
+                                currentText.removeRange(pos - 1, pos) to (pos - 1)
+                            } else if (currentText.isNotEmpty()) {
+                                val trimmed = currentText.dropLast(1)
+                                trimmed to trimmed.length
+                            } else {
+                                currentText to 0
+                            }
+                            fieldValue = TextFieldValue(newText, TextRange(newCursor))
+                            viewModel.onTextChange(newText)
                             true
                         } else {
                             false
