@@ -463,6 +463,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun backFromASecondLevelScreenUnwindsOneAtATime() {
         history("https://one.example/", "Visited page", 1_000L)
         awaitHome()
+        awaitText("1 Visited page")
         key(KeyEvent.KEYCODE_STAR)
         // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
         // never by Home (Home's `*` hint is the other "More", so the old wait
