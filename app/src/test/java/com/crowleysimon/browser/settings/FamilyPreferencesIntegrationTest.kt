@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -136,10 +137,16 @@ class FamilyPreferencesIntegrationTest {
             FakeFamilyPrefsProvider.hint = "OFF"
             context.contentResolver.notifyChange(FamilyPreferencesContract.CONTENT_URI, null)
             shadowOf(Looper.getMainLooper()).idle()
-            // Propagation crosses DataStore IO and a ContentObserver; the budget
-            // is wide so full-suite load cannot starve it. Assertions unchanged.
-            withTimeout(60_000) {
-                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+            try {
+                withTimeout(20_000) {
+                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "Timed out at [live-update]: read=${FamilyPreferencesClient.read(context)}, " +
+                        "hint=${store.hintBarStyle.first()}, avail=${store.isFamilyPreferencesAvailable.first()}",
+                    e,
+                )
             }
 
             // Local override takes precedence over family value and surfaces Follow family row.
@@ -147,23 +154,42 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyle.first())
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
-            withTimeout(60_000) {
-                assertTrue(viewModel.canFollowFamily.first { it })
-                assertTrue(
-                    viewModel.state.first { s -> s.rows.any { it.kind == SettingsKind.FOLLOW_FAMILY } }
-                        .rows.any { it.kind == SettingsKind.FOLLOW_FAMILY },
+            try {
+                withTimeout(20_000) {
+                    assertTrue(viewModel.canFollowFamily.first { it })
+                    assertTrue(
+                        viewModel.state.first { s -> s.rows.any { it.kind == SettingsKind.FOLLOW_FAMILY } }
+                            .rows.any { it.kind == SettingsKind.FOLLOW_FAMILY },
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "Timed out at [canFollowFamily-true]: canFollow=${viewModel.canFollowFamily.value}, " +
+                        "avail=${store.isFamilyPreferencesAvailable.first()}, " +
+                        "hasOverride=${store.hasAppearanceOverride.first()}, " +
+                        "hasRow=${viewModel.state.value.rows.any { it.kind == SettingsKind.FOLLOW_FAMILY }}",
+                    e,
                 )
             }
 
             // Activating Follow family clears the override and returns to the family provider value.
             viewModel.activate(SettingsKind.FOLLOW_FAMILY)
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(60_000) {
-                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                assertFalse(viewModel.canFollowFamily.first { !it })
-                assertFalse(
-                    viewModel.state.first { s -> s.rows.none { it.kind == SettingsKind.FOLLOW_FAMILY } }
-                        .rows.any { it.kind == SettingsKind.FOLLOW_FAMILY },
+            try {
+                withTimeout(20_000) {
+                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                    assertFalse(viewModel.canFollowFamily.first { !it })
+                    assertFalse(
+                        viewModel.state.first { s -> s.rows.none { it.kind == SettingsKind.FOLLOW_FAMILY } }
+                            .rows.any { it.kind == SettingsKind.FOLLOW_FAMILY },
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "Timed out at [clear-overrides]: hint=${store.hintBarStyle.first()}, " +
+                        "canFollow=${viewModel.canFollowFamily.value}, " +
+                        "override=${store.hintBarStyleOverride.first()}",
+                    e,
                 )
             }
             assertNull(store.hintBarStyleOverride.first())

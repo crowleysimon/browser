@@ -886,6 +886,9 @@ class AddressFlowTest : FlowTestBase() {
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.bookmarks_title))
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun openHistory() {
@@ -897,5 +900,8 @@ class AddressFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.history_title))
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }
