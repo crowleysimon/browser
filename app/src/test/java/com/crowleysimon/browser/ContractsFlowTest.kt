@@ -334,6 +334,7 @@ class ContractsFlowTest : FlowTestBase() {
     fun tappingAHomeRowOpensItLikeOk() {
         history(page, "Alpha", 1_000L)
         awaitHome()
+        awaitText("1 Alpha")
 
         // The touch path on the list row itself (not the hint bar). The row is
         // the merged clickable node carrying the numbered title.
@@ -359,6 +360,7 @@ class ContractsFlowTest : FlowTestBase() {
         history(page, "Alpha", 1_000L)
         awaitHome()
         openHistory()
+        awaitText("1 Alpha")
 
         composeRule.onNodeWithText("1 Alpha").performClick()
 
