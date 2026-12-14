@@ -199,6 +199,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Saved page")
         composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
 
         key(KeyEvent.KEYCODE_STAR)
@@ -227,6 +228,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         bookmark("https://other.example/", "Other saved", 2_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Other saved")
         // Newest first, so row 1 is Other saved; Down selects the other row.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
@@ -275,6 +277,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         twoHistoryRows()
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Second visit")
         composeRule.onNodeWithText("1 Second visit").assertIsDisplayed()
 
         key(KeyEvent.KEYCODE_STAR)
@@ -293,6 +296,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         twoHistoryRows()
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Second visit")
 
         key(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.clear_history_confirm_title))
@@ -347,6 +351,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Visited page")
 
         // The `*` hint is the touch equivalent of the key, and must reach the
         // same guarded action rather than clearing straight away.
