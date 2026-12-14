@@ -21,6 +21,7 @@ import com.crowleysimon.browser.data.stableIdFor
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.TestRequest
+import com.crowleysimon.browser.testing.assertConsumed
 import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.screens.browse.BrowseViewModel
@@ -317,6 +318,16 @@ class BrowseFlowTest : FlowTestBase() {
 
         assertTop(Screen.Address)
         assertEquals("OK must push exactly one Address screen", 3, stackSize())
+    }
+
+    @Test
+    fun enterOnThePageOpensTheAddressBar() {
+        openPage()
+
+        assertConsumed(keyConsumed(KeyEvent.KEYCODE_ENTER), "Enter on Browse")
+
+        assertTop(Screen.Address)
+        assertEquals("Enter must push exactly one Address screen", 3, stackSize())
     }
 
     @Test
@@ -666,6 +677,19 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     @Test
+    fun enterOnTheErrorPaneRetriesInsteadOfOpeningTheAddressBar() {
+        openPage()
+        pageEvent { it.webViewClient.onReceivedError(it, TestRequest(page), null) }
+        awaitText(str(R.string.browse_error_retry_hint), 5_000)
+
+        assertConsumed(keyConsumed(KeyEvent.KEYCODE_ENTER), "Enter on error pane")
+
+        awaitGone(str(R.string.browse_error_retry_hint))
+        assertTop(Screen.Browse(page))
+        assertEquals(2, stackSize())
+    }
+
+    @Test
     fun theRetryButtonOnTheErrorPaneRetriesInPlace() {
         openPage()
         pageEvent { it.webViewClient.onReceivedError(it, TestRequest(page), null) }
@@ -733,6 +757,25 @@ class BrowseFlowTest : FlowTestBase() {
 
         // OK opens the bar with the offending URL already in the field, ready
         // for the user to correct it rather than replaying the refusal.
+        assertTop(Screen.Address)
+        composeRule.onNode(hasSetTextAction())
+            .assertTextEquals("http://insecure.example/")
+    }
+
+    @Test
+    fun enterOnTheHttpsRefusalOpensTheAddressBarWithTheRefusedUrl() {
+        val webView = openPage()
+
+        pageEvent2(webView) {
+            it.webViewClient.shouldOverrideUrlLoading(
+                it,
+                TestRequest("http://insecure.example/"),
+            )
+        }
+        awaitText(str(R.string.browse_error_https))
+
+        assertConsumed(keyConsumed(KeyEvent.KEYCODE_ENTER), "Enter on HTTPS refusal")
+
         assertTop(Screen.Address)
         composeRule.onNode(hasSetTextAction())
             .assertTextEquals("http://insecure.example/")

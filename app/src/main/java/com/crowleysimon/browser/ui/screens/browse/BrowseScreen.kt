@@ -342,7 +342,7 @@ fun BrowseScreen(
                         true
                     }
 
-                    KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                         if (firstPress) {
                             val refusedUrl = state.refusedUrl
                             if (refusedUrl != null) {
