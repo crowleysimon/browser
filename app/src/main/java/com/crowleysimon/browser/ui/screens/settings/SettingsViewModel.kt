@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class SettingsKind {
@@ -95,7 +96,7 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settings.blocklistUpdatedAt.collect { at ->
-                _state.value = _state.value.copy(blocklistUpdatedAt = at)
+                _state.update { it.copy(blocklistUpdatedAt = at) }
             }
         }
         viewModelScope.launch {
@@ -148,7 +149,7 @@ class SettingsViewModel @Inject constructor(
             SettingsKind.NIGHT_MODE, SettingsKind.HINT_BAR,
             -> adjust(kind, left = false)
             SettingsKind.UPDATE_BLOCKLIST -> updateBlocklist()
-            SettingsKind.CLEAR_HISTORY -> _state.value = _state.value.copy(pendingClear = true)
+            SettingsKind.CLEAR_HISTORY -> _state.update { it.copy(pendingClear = true) }
             SettingsKind.LICENCES -> navigator.push(Screen.Licences)
             SettingsKind.FOLLOW_FAMILY -> clearAppearanceOverrides()
         }
@@ -159,27 +160,27 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun updateBlocklist() {
-        _state.value = _state.value.copy(blocklistStatus = BlocklistStatus.UPDATING)
+        _state.update { it.copy(blocklistStatus = BlocklistStatus.UPDATING) }
         viewModelScope.launch {
             when (val result = updater.update()) {
                 is BlocklistUpdater.UpdateResult.Ok -> {
                     settings.setBlocklistUpdatedAt(clockNow())
-                    _state.value = _state.value.copy(blocklistStatus = BlocklistStatus.UPDATED)
+                    _state.update { it.copy(blocklistStatus = BlocklistStatus.UPDATED) }
                 }
                 is BlocklistUpdater.UpdateResult.Failure -> {
-                    _state.value = _state.value.copy(blocklistStatus = BlocklistStatus.FAILED)
+                    _state.update { it.copy(blocklistStatus = BlocklistStatus.FAILED) }
                 }
             }
         }
     }
 
     fun clearHistoryConfirmed() {
-        _state.value = _state.value.copy(pendingClear = false)
+        _state.update { it.copy(pendingClear = false) }
         viewModelScope.launch { history.clear() }
     }
 
     fun cancelClear() {
-        _state.value = _state.value.copy(pendingClear = false)
+        _state.update { it.copy(pendingClear = false) }
     }
 
     private fun clockNow(): Long = clock.millis()
@@ -189,20 +190,22 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun replaceValue(kind: SettingsKind, value: SettingsValue) {
-        _state.value = _state.value.copy(
-            rows = _state.value.rows.map { if (it.kind == kind) it.copy(value = value) else it },
-        )
+        _state.update { state ->
+            state.copy(
+                rows = state.rows.map { if (it.kind == kind) it.copy(value = value) else it },
+            )
+        }
     }
 
     private fun updateFollowFamilyRow(show: Boolean) {
-        val without = _state.value.rows.filterNot { it.kind == SettingsKind.FOLLOW_FAMILY }
-        val updated = if (show) {
-            without + SettingsRow("follow_family", SettingsKind.FOLLOW_FAMILY, SettingsValue.Action)
-        } else {
-            without
-        }
-        if (updated != _state.value.rows) {
-            _state.value = _state.value.copy(rows = updated)
+        _state.update { state ->
+            val without = state.rows.filterNot { it.kind == SettingsKind.FOLLOW_FAMILY }
+            val updated = if (show) {
+                without + SettingsRow("follow_family", SettingsKind.FOLLOW_FAMILY, SettingsValue.Action)
+            } else {
+                without
+            }
+            if (updated != state.rows) state.copy(rows = updated) else state
         }
     }
 
