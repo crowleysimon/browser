@@ -263,6 +263,8 @@ class HomeNavigationFlowTest : FlowTestBase() {
         awaitText(str(R.string.address_hint))
 
         composeRule.onNode(hasSetTextAction()).performTextInput("news")
+        awaitText("Search for news")
+        awaitText("Saved news topic")
         awaitText("Example news story")
 
         // Bookmarks outrank history and recency breaks ties — the rule

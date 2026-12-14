@@ -186,11 +186,13 @@ class KeyHandlingFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
+        awaitText("1 Visited page")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         // Four activations of a two-state cycle would land back on Recents, so
         // the selected chip is the discriminator: one press means Bookmarks.
         held(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
+        awaitText("1 Saved page")
 
         composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
             .assertIsDisplayed()
