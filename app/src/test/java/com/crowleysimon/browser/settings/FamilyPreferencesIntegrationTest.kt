@@ -29,7 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -67,7 +69,8 @@ class FamilyPreferencesIntegrationTest {
             prefs = PreferenceDataStoreFactory.create(scope = scope) {
                 File(context.cacheDir, "family-prefs-${UUID.randomUUID()}.preferences_pb")
             },
-            familyPreferences = FamilyPreferencesClient.observe(context),
+            familyPreferences = FamilyPreferencesClient.observe(context)
+                .shareIn(scope, SharingStarted.Eagerly, replay = 1),
         )
 
     private fun newViewModel(context: Context, store: SettingsStore): SettingsViewModel {

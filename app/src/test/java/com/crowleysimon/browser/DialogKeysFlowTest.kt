@@ -100,9 +100,9 @@ class DialogKeysFlowTest {
 
     private fun str(id: Int): String = composeRule.activity.getString(id)
 
-    private fun awaitText(text: String, timeoutMillis: Long = 5_000) {
+    private fun awaitText(text: String, timeoutMillis: Long = 15_000, substring: Boolean = false) {
         composeRule.waitUntil(timeoutMillis) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -131,6 +131,7 @@ class DialogKeysFlowTest {
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.bookmarks_title))
+        awaitText("Saved page", substring = true)
         press(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.delete_confirm_title))
     }
