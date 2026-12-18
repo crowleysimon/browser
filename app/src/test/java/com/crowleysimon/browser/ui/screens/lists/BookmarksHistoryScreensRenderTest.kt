@@ -1,6 +1,7 @@
 package com.crowleysimon.browser.ui.screens.lists
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -120,7 +121,34 @@ class BookmarksHistoryScreensRenderTest {
         showBookmarks()
 
         compose.onNodeWithText(str(R.string.bookmarks_empty)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_empty_bookmarks_hint)).assertIsDisplayed()
         compose.onAllNodesWithText(str(R.string.history_empty)).assertCountEquals(0)
+    }
+
+    @Test
+    fun emptyLists_showNextStepHintsForBookmarksAndHistory() {
+        bookmarks.rows.value = emptyList()
+        history.rows.value = emptyList()
+        val showHistoryScreen = mutableStateOf(false)
+        val bookmarksViewModel = BookmarksViewModel(bookmarks, navigator)
+        val historyViewModel = HistoryViewModel(history, navigator)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                if (showHistoryScreen.value) {
+                    HistoryScreen(viewModel = historyViewModel)
+                } else {
+                    BookmarksScreen(viewModel = bookmarksViewModel)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(str(R.string.home_empty_bookmarks_hint)).assertIsDisplayed()
+
+        showHistoryScreen.value = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText(str(R.string.home_empty_recents_hint)).assertIsDisplayed()
     }
 
     @Test
@@ -158,6 +186,7 @@ class BookmarksHistoryScreensRenderTest {
         showHistory()
 
         compose.onNodeWithText(str(R.string.history_empty)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_empty_recents_hint)).assertIsDisplayed()
         compose.onAllNodesWithText(str(R.string.bookmarks_empty)).assertCountEquals(0)
     }
 

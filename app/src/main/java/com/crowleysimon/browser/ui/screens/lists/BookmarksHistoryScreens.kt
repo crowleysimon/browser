@@ -56,6 +56,7 @@ fun BookmarksScreen(
     ListContent(
         title = stringResource(R.string.bookmarks_title),
         emptyTitle = stringResource(R.string.bookmarks_empty),
+        emptyHint = stringResource(R.string.home_empty_bookmarks_hint),
         rows = state.rows,
         selected = selected,
         onSelectedChange = { selected = it },
@@ -126,6 +127,7 @@ fun HistoryScreen(
     ListContent(
         title = stringResource(R.string.history_title),
         emptyTitle = stringResource(R.string.history_empty),
+        emptyHint = stringResource(R.string.home_empty_recents_hint),
         rows = state.rows,
         selected = selected,
         onSelectedChange = { selected = it },
