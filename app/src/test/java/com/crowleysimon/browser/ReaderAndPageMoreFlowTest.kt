@@ -111,14 +111,18 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         awaitCondition("dark reader template") {
             shadowOf(webView).lastLoadDataWithBaseURL.data.contains("#0e1114")
         }
-        assertTrue(runBlocking { settings.nightMode.first() })
+        awaitCondition("persisted nightMode true") {
+            runBlocking { settings.nightMode.first() }
+        }
 
         // `#` again toggles night mode off -> persists and re-renders light HTML.
         key(KeyEvent.KEYCODE_POUND)
         awaitCondition("light reader template") {
             shadowOf(webView).lastLoadDataWithBaseURL.data.contains("#fbfaf8")
         }
-        assertFalse(runBlocking { settings.nightMode.first() })
+        awaitCondition("persisted nightMode false") {
+            !runBlocking { settings.nightMode.first() }
+        }
     }
 
     @Test
@@ -129,7 +133,9 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         // `3` zooms in on the reader WebView and persists to SettingsStore.
         key(KeyEvent.KEYCODE_3)
         awaitCondition("textZoom 110") { webView.settings.textZoom == 110 }
-        assertEquals(110, runBlocking { settings.textZoomPercent.first() })
+        awaitCondition("persisted textZoomPercent 110") {
+            runBlocking { settings.textZoomPercent.first() } == 110
+        }
 
         // `2` saves a bookmark to Room while keeping Reader mode active.
         key(KeyEvent.KEYCODE_2)
