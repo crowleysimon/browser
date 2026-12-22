@@ -408,7 +408,13 @@ fun AddressScreen(
                             ),
                         )
                     }
-                    add(Hint(key = "Back", label = stringResource(R.string.hint_close)))
+                    add(
+                        Hint(
+                            key = "Back",
+                            label = stringResource(R.string.hint_close),
+                            onClick = { if (!controller.handleBack()) navigator.pop() },
+                        ),
+                    )
                 }
                 else -> emptyList()
             },

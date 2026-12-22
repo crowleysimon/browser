@@ -359,7 +359,13 @@ fun HomeContent(
             if (filterFocused) {
                 // Both chips are always drawn, but only the focused bar tells a
                 // keypad user that Left/Right swaps the active filter.
-                add(Hint(key = "◀▶", label = stringResource(R.string.hint_filter)))
+                add(
+                    Hint(
+                        key = "◀▶",
+                        label = stringResource(R.string.hint_filter),
+                        onClick = onCycleFilter,
+                    ),
+                )
             }
             add(Hint(key = "*", label = stringResource(R.string.hint_more), onClick = onMore))
             if (state.tabCount > 0) {

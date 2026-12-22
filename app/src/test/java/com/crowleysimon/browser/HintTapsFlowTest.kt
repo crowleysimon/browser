@@ -2,10 +2,12 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,6 +23,8 @@ import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -79,6 +83,20 @@ class HintTapsFlowTest : FlowTestBase() {
         return webView
     }
 
+    private fun deliverLinks(webView: WebView, links: JSONArray) {
+        val shadow = shadowOf(webView)
+        assertTrue(
+            "5 on a page must ask the page to number its links",
+            shadow.lastEvaluatedJavascript.contains("data-keypad-link"),
+        )
+        val callback = shadow.lastEvaluatedJavascriptCallback
+        assertNotNull("link mode must install the result callback", callback)
+        composeRule.runOnUiThread {
+            callback.onReceiveValue(JSONObject.quote(links.toString()))
+        }
+        composeRule.waitForIdle()
+    }
+
     // ------------------------------------------------------------------ Home
 
     @Test
@@ -94,6 +112,45 @@ class HintTapsFlowTest : FlowTestBase() {
 
         assertTop(Screen.More(HomeFilter.RECENTS, page))
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
+    }
+
+    @Test
+    fun homeFilterHintCyclesFilterAddressBackHintPopsAndBrowseLinkModeOmitsTheInertOneNineHint() {
+        // Home: the focused filter bar's ◀▶ Filter chip runs the same cycle as
+        // Left/Right instead of being an inert placeholder.
+        history(page, "Alpha", 1_000L)
+        awaitHome()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.hint_filter))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.home_subtitle_bookmarks), substring = true)
+            .assertIsDisplayed()
+
+        // Address: after Back releases the field and the suggestions own focus,
+        // tapping Back Close runs the same pop as the hardware Back.
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitText(str(R.string.address_hint))
+        key(KeyEvent.KEYCODE_BACK)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-Back").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.hint_close)).performClick()
+        composeRule.waitForIdle()
+        assertTop(Screen.Home)
+        awaitHome()
+
+        // Browse link mode: 1-9 remains a hardware key and the on-page badges
+        // still explain it, but the bar must not draw a second, inert 1-9 Open
+        // chip beside the tappable OK Open.
+        composeRule.onNodeWithText(str(R.string.home_filter_recents)).performClick()
+        composeRule.waitForIdle()
+        val webView = openPage()
+        key(KeyEvent.KEYCODE_5)
+        deliverLinks(webView, JSONArray().put("https://one.example/link"))
+        composeRule.onAllNodesWithText("1-9").assertCountEquals(0)
     }
 
     // --------------------------------------------------------------- Address
