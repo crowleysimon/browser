@@ -219,6 +219,11 @@ fun BrowseScreen(
             pageZoomApplier.apply(state.pageZoom)
         }
     }
+    LaunchedEffect(state.night) {
+        webView.setBackgroundColor(
+            if (state.night) WebViewFactory.DARK_BACKGROUND else WebViewFactory.LIGHT_BACKGROUND,
+        )
+    }
     LaunchedEffect(state.mode, state.readerArticle, state.night) {
         val article = state.readerArticle
         if (state.mode == com.crowleysimon.browser.ui.screens.browse.BrowseMode.READER && article != null) {
