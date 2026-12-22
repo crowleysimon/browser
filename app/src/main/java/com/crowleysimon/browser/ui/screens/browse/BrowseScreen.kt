@@ -69,6 +69,7 @@ fun BrowseScreen(
     val context = LocalContext.current
     val webView = remember { WebViewFactory.create(context, viewModel, viewModel.blocklistState) }
     val pageZoomApplier = remember(webView) { PageZoomApplier(webView::zoomBy) }
+    var lastZoomPageToken by remember(webView) { mutableStateOf(state.pageFinishedToken) }
     var readerBusy by remember { mutableStateOf(false) }
     val readerEvaluateJs = remember {
         val readability = context.assets.open(com.crowleysimon.browser.reader.ReaderEngine.READABILITY_ASSET)
@@ -208,8 +209,15 @@ fun BrowseScreen(
     LaunchedEffect(state.zoom) {
         webView.settings.textZoom = state.zoom
     }
-    LaunchedEffect(state.pageZoom) {
-        pageZoomApplier.apply(state.pageZoom)
+    LaunchedEffect(state.pageZoom, state.pageFinishedToken) {
+        if (state.pageFinishedToken != lastZoomPageToken) {
+            lastZoomPageToken = state.pageFinishedToken
+            // WebView page zoom resets on a new document; reapply the stored
+            // target from the default baseline once the page has loaded.
+            pageZoomApplier.reapply(state.pageZoom)
+        } else {
+            pageZoomApplier.apply(state.pageZoom)
+        }
     }
     LaunchedEffect(state.mode, state.readerArticle, state.night) {
         val article = state.readerArticle
@@ -763,5 +771,10 @@ internal class PageZoomApplier(
         if (targetPercent == appliedPercent) return
         zoomBy(PageZoom.factor(appliedPercent, targetPercent))
         appliedPercent = targetPercent
+    }
+
+    fun reapply(targetPercent: Int) {
+        appliedPercent = 100
+        apply(targetPercent)
     }
 }

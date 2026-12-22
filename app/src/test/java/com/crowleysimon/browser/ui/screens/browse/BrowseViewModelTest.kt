@@ -382,6 +382,7 @@ class BrowseViewModelTest {
         compose.waitForIdle()
         assertEquals(before, history.visits.size)
         assertEquals(BrowseMode.READER, viewModel.state.value.mode)
+        assertEquals(1, viewModel.state.value.pageFinishedToken)
     }
 
     @Test
@@ -393,7 +394,13 @@ class BrowseViewModelTest {
         repeat(9) { viewModel.adjustZoom(-10) }
         assertEquals(50, viewModel.state.value.zoom)
         assertEquals(50, viewModel.state.value.pageZoom)
+        viewModel.adjustZoom(-10)
+        assertEquals(50, viewModel.state.value.zoom)
+        assertEquals(50, viewModel.state.value.pageZoom)
         repeat(30) { viewModel.adjustZoom(10) }
+        assertEquals(200, viewModel.state.value.zoom)
+        assertEquals(200, viewModel.state.value.pageZoom)
+        viewModel.adjustZoom(10)
         assertEquals(200, viewModel.state.value.zoom)
         assertEquals(200, viewModel.state.value.pageZoom)
     }

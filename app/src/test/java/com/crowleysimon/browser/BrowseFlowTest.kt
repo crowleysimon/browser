@@ -509,7 +509,7 @@ class BrowseFlowTest : FlowTestBase() {
         // ViewModel adopts the stored zoom through its collector, so without
         // that handshake a write still in flight can publish an older value
         // between presses and the burst stops short of the clamp under load.
-        repeat(20) { step ->
+        repeat(21) { step ->
             key(KeyEvent.KEYCODE_3)
             val expected = (100 + 10 * (step + 1))
                 .coerceAtMost(BrowseViewModel.MAX_ZOOM)
@@ -537,7 +537,7 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     @Test
-    fun aStoredZoomIsAppliedToThePageWhenItOpens() {
+    fun aStoredZoomIsAppliedToTheTextZoomWhenItOpens() {
         runBlocking {
             settings.setTextZoomPercent(150)
             settings.setPageZoomPercent(150)
@@ -545,9 +545,11 @@ class BrowseFlowTest : FlowTestBase() {
         openPage()
 
         // `BrowseScreen` re-applies the stored zoom on composition, so a page
-        // opened at a user's chosen zoom is not shown at 100%.
+        // opened at a user's chosen zoom is not shown at 100%. Robolectric's
+        // ShadowWebView does not expose native page zoom, so page-zoom
+        // application is pinned by the PageZoomApplier tests in
+        // BrowseScreenRenderTest instead of a vacuous store read here.
         assertEquals(150, composeRule.activity.liveWebView().settings.textZoom)
-        assertEquals(150, storePageZoom())
     }
 
     // ------------------------------------------------------------ night mode

@@ -272,8 +272,14 @@ class BrowseViewModel @Inject constructor(
             mode = if (leavingReaderForNewPage) BrowseMode.WEB else _state.value.mode,
             readerArticle = if (leavingReaderForNewPage) null else _state.value.readerArticle,
         )
-        // Reader loads (base-URL template) must not re-record history (spec §7).
-        if (_state.value.mode == BrowseMode.READER) return
+        // Reader loads (base-URL template) must not re-record history (spec §7),
+        // but they still replace the document, so page zoom must be reapplied.
+        if (_state.value.mode == BrowseMode.READER) {
+            _state.value = _state.value.copy(
+                pageFinishedToken = _state.value.pageFinishedToken + 1,
+            )
+            return
+        }
         // A failed load finishes on its error page too; recording that would
         // put an unreachable URL and an error-page title into recents and
         // autocomplete suggestions.

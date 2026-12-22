@@ -216,6 +216,10 @@ class SettingsEffectFlowTest : FlowTestBase() {
             hasText("3 ${str(R.string.settings_page_zoom)}: 50%"),
             5_000,
         )
+        // A further Left at the floor must stay at 50%, not step to 45%.
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 50%").assertIsDisplayed()
         assertEquals(50, storePageZoom())
         assertEquals(100, storeZoom())
     }

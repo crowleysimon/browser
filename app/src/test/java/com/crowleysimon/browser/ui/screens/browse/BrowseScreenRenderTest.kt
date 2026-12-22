@@ -149,6 +149,20 @@ class BrowseScreenRenderTest {
     }
 
     @Test
+    fun pageZoomApplier_reapplyAfterPageLoadUsesTheAbsoluteTarget() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+        applier.apply(150)
+        factors.clear()
+
+        // A new page starts back at 100% native zoom, so reapplying 155% must
+        // use 1.55, not the stale 155/150 ratio.
+        applier.reapply(155)
+
+        assertEquals(listOf(1.55f), factors)
+    }
+
+    @Test
     fun browseScreen_rendersThePageHintsIncludingAddressInsteadOfZoom() {
         navigator.push(Screen.Browse("https://example.org"))
         show()

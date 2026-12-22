@@ -164,7 +164,13 @@ class SettingsViewModelTest {
         viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = true)
         compose.waitForIdle()
         assertEquals(50, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
+        viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = true)
+        compose.waitForIdle()
+        assertEquals(50, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
         repeat(30) { viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = false) }
+        compose.waitForIdle()
+        assertEquals(200, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
+        viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = false)
         compose.waitForIdle()
         assertEquals(200, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
     }
