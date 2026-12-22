@@ -28,6 +28,7 @@ data class BrowseState(
     val refusedUrl: String? = null,
     val error: String? = null,
     val zoom: Int = 100,
+    val pageZoom: Int = 100,
     val night: Boolean = false,
     val mode: BrowseMode = BrowseMode.WEB,
     val readerArticle: com.crowleysimon.browser.reader.Article? = null,
@@ -108,6 +109,9 @@ class BrowseViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settings.textZoomPercent.collect { zoom -> _state.value = _state.value.copy(zoom = zoom) }
+        }
+        viewModelScope.launch {
+            settings.pageZoomPercent.collect { zoom -> _state.value = _state.value.copy(pageZoom = zoom) }
         }
         viewModelScope.launch {
             tabManager.state.collect { tabsState ->
@@ -389,9 +393,14 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun adjustZoom(delta: Int) {
-        val next = (_state.value.zoom + delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
-        _state.value = _state.value.copy(zoom = next)
-        viewModelScope.launch { settings.setTextZoomPercent(next) }
+        val current = _state.value
+        val nextText = (current.zoom + delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val nextPage = (current.pageZoom + delta / 2).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        _state.value = current.copy(zoom = nextText, pageZoom = nextPage)
+        viewModelScope.launch {
+            settings.setTextZoomPercent(nextText)
+            settings.setPageZoomPercent(nextPage)
+        }
     }
 
     /** Toggles night mode via the settings store (state updates via collector). */

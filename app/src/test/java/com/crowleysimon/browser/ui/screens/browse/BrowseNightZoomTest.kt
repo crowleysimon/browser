@@ -104,6 +104,8 @@ class BrowseNightZoomTest {
         viewModel.adjustZoom(10)
         compose.waitForIdle()
         assertEquals(110, viewModel.state.value.zoom)
+        assertEquals(105, viewModel.state.value.pageZoom)
         assertEquals(110, settings.textZoomPercent.first())
+        assertEquals(105, settings.pageZoomPercent.first())
     }
 }

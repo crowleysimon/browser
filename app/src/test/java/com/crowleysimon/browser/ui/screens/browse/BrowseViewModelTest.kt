@@ -389,10 +389,13 @@ class BrowseViewModelTest {
         val viewModel = vm()
         viewModel.adjustZoom(-10)
         assertEquals(90, viewModel.state.value.zoom)
-        repeat(6) { viewModel.adjustZoom(-10) }
+        assertEquals(95, viewModel.state.value.pageZoom)
+        repeat(9) { viewModel.adjustZoom(-10) }
         assertEquals(50, viewModel.state.value.zoom)
-        repeat(20) { viewModel.adjustZoom(10) }
+        assertEquals(50, viewModel.state.value.pageZoom)
+        repeat(30) { viewModel.adjustZoom(10) }
         assertEquals(200, viewModel.state.value.zoom)
+        assertEquals(200, viewModel.state.value.pageZoom)
     }
 
     @Test
