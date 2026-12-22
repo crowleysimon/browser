@@ -21,7 +21,7 @@ Full-size mobile browsers bury narrow keypad screens under tiny tap targets, pop
 - **Host ad-blocking** — every request passes through `shouldInterceptRequest` against an in-memory host set (Peter Lowe's list, bundled in `assets/ad_hosts.txt`), with manual HTTPS list updates in Settings and no heavy CSS element-hiding engine.
 - **Reader mode** — Mozilla `Readability.js` injected on `*` extracts article title, byline, and body into a clean local HTML template (light and dark variants).
 - **Night mode** — `#` toggles a colour-override stylesheet on normal pages and the dark reader template, persisted locally.
-- **Page actions & cross-app handoff** — `7` opens Page actions to share pages, send extracted Reader articles via `ACTION_SEND` (e.g. to Notes), or subscribe to discovered RSS/podcast feeds (`feed:` / `ACTION_SEND`). Also accepts incoming `http`/`https` `ACTION_VIEW` intents.
+- **Page actions & cross-app handoff** — `7` opens Page actions to share pages, send extracted Reader articles via `ACTION_SEND` (e.g. to Notes), subscribe to discovered RSS/podcast feeds (`feed:` / `ACTION_SEND`), or open Settings without leaving the page. Also accepts incoming `http`/`https` `ACTION_VIEW` intents.
 - **Library & search** — local Room bookmarks and browsing history with ranked address-bar autocomplete across both, plus configurable search engine (DuckDuckGo default, Startpage, Google, Bing).
 - **Settings** — search engine, default text zoom, ad blocking toggle and manual blocklist update, night mode, hint-bar style (following shared Panel preferences unless overridden locally, with **Follow family** reset), clear history, and licences.
 
@@ -42,7 +42,7 @@ Browse screen controls:
 | `2` | Save bookmark for current page |
 | `4` / `6` | Previous / next open tab |
 | `5` | Toggle Link mode (numbers visible HTTPS links `1`–`9`; `0` opens selected link in new tab) |
-| `7` | Page actions (share page, save Reader article, subscribe to discovered feeds) |
+| `7` | Page actions (share page, save Reader article, subscribe to discovered feeds, Settings) |
 | `8` | Reload current page |
 | `9` | Open a new tab via the address bar |
 | `0` | Open Tab switcher (`*`/Call = new tab, `#` = close focused tab) |

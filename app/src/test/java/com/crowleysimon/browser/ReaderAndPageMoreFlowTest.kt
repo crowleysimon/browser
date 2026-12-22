@@ -185,6 +185,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         assertTop(Screen.PageMore)
         awaitText(str(R.string.page_more_title))
         composeRule.onNodeWithText("1 ${str(R.string.page_more_share_page)}").assertIsDisplayed()
+        composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.page_more_save_article), substring = true)
             .assertDoesNotExist()
 
@@ -211,6 +212,22 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         pressBack()
         assertTop(Screen.Browse(page))
         composeRule.onNodeWithText(str(R.string.hint_web)).assertIsDisplayed()
+    }
+
+    @Test
+    fun pageActionsOpensSettingsDirectlyAndBackReturnsToThePage() {
+        openPage()
+        key(KeyEvent.KEYCODE_7)
+        assertTop(Screen.PageMore)
+        awaitText(str(R.string.page_more_title))
+        composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
+
+        key(KeyEvent.KEYCODE_2)
+
+        awaitText("1 ${str(R.string.settings_search_engine)}: DuckDuckGo")
+        assertTop(Screen.Settings)
+        pressBack()
+        assertTop(Screen.Browse(page))
     }
 
     @Test
