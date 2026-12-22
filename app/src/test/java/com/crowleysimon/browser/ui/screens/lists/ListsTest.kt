@@ -9,6 +9,7 @@ import com.crowleysimon.browser.FakeHistorySource
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
+import com.crowleysimon.browser.ui.tabs.TabManager
 import com.crowleysimon.browser.ui.screens.more.MoreAction
 import com.crowleysimon.browser.ui.screens.more.MoreViewModel
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,36 @@ class ListsViewModelTest {
         assertEquals(2, viewModel.state.value.rows.size)
         viewModel.activate(viewModel.state.value.rows[0].url)
         assertEquals(Screen.Browse("https://bm1.org"), navigator.top)
+    }
+
+    @Test
+    fun bookmarks_activateSameUrlTwice_reusesExistingTab() {
+        val tabs = TabManager()
+        val viewModel = BookmarksViewModel(bookmarks, navigator, tabs)
+        compose.waitForIdle()
+        val url = viewModel.state.value.rows[0].url
+
+        viewModel.activate(url)
+        val first = tabs.state.value.activeTab
+        viewModel.activate(url)
+
+        assertEquals(1, tabs.state.value.count)
+        assertEquals(first?.id, tabs.state.value.activeTabId)
+    }
+
+    @Test
+    fun history_activateSameUrlTwice_reusesExistingTab() {
+        val tabs = TabManager()
+        val viewModel = HistoryViewModel(history, navigator, tabs)
+        compose.waitForIdle()
+        val url = viewModel.state.value.rows[0].url
+
+        viewModel.activate(url)
+        val first = tabs.state.value.activeTab
+        viewModel.activate(url)
+
+        assertEquals(1, tabs.state.value.count)
+        assertEquals(first?.id, tabs.state.value.activeTabId)
     }
 
     @Test

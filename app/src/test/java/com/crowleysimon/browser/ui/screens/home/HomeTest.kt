@@ -1,5 +1,6 @@
 package com.crowleysimon.browser.ui.screens.home
 
+import android.os.Bundle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import com.crowleysimon.browser.data.HistorySource
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
+import com.crowleysimon.browser.ui.tabs.TabManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -133,6 +135,26 @@ class HomeViewModelTest {
         val viewModel = vm()
         viewModel.activate("https://a.com")
         assertEquals(Screen.Browse("https://a.com"), navigator.top)
+    }
+
+    @Test
+    fun activate_sameUrlTwice_reusesExistingTab() {
+        val tabs = TabManager()
+        val existing = tabs.openTab("https://a.com")
+        tabs.updateActiveTab(title = "A")
+        tabs.saveWebViewState(existing.id, Bundle().apply { putString("k", "v") })
+        val viewModel = HomeViewModel(history, bookmarks, navigator, tabs)
+        compose.waitForIdle()
+
+        viewModel.activate("https://a.com")
+        viewModel.activate("https://a.com")
+        compose.waitForIdle()
+
+        assertEquals(1, tabs.state.value.count)
+        assertEquals(1, viewModel.state.value.tabCount)
+        assertEquals(existing.id, tabs.state.value.activeTabId)
+        assertEquals("A", tabs.state.value.activeTab?.title)
+        assertEquals("v", tabs.getWebViewState(existing.id)?.getString("k"))
     }
 
     @Test

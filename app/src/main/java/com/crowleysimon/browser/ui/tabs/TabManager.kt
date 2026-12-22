@@ -54,6 +54,20 @@ class TabManager @Inject constructor() {
     }
 
     /**
+     * Activates an existing tab whose URL matches [url], preserving its title
+     * and saved WebView state, or opens a new tab if none matches.
+     */
+    fun openOrSwitchTo(url: String): BrowserTab {
+        val current = _state.value
+        val existing = current.tabs.firstOrNull { it.url == url }
+        if (existing != null) {
+            _state.value = current.copy(activeTabId = existing.id)
+            return existing
+        }
+        return openTab(url, activate = true)
+    }
+
+    /**
      * Navigates the active tab to [url] (dropping its previous WebView snapshot
      * and title), or opens a first tab if none are open yet.
      */
