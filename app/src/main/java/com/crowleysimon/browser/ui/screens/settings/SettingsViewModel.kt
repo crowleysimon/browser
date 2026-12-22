@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 enum class SettingsKind {
     SEARCH_ENGINE,
     TEXT_ZOOM,
+    PAGE_ZOOM,
     BLOCKLIST,
     UPDATE_BLOCKLIST,
     NIGHT_MODE,
@@ -80,6 +81,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settings.pageZoomPercent.collect { zoom ->
+                replaceValue(SettingsKind.PAGE_ZOOM, SettingsValue.Percent(zoom))
+            }
+        }
+        viewModelScope.launch {
             settings.blocklistEnabled.collect { on ->
                 replaceValue(SettingsKind.BLOCKLIST, SettingsValue.Toggle(on))
             }
@@ -120,6 +126,10 @@ class SettingsViewModel @Inject constructor(
                 val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
                 viewModelScope.launch { settings.setTextZoomPercent(current + if (left) -10 else 10) }
             }
+            SettingsKind.PAGE_ZOOM -> {
+                val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
+                viewModelScope.launch { settings.setPageZoomPercent(current + if (left) -5 else 5) }
+            }
             SettingsKind.BLOCKLIST -> {
                 val current = currentValue<SettingsValue.Toggle>(kind)?.on ?: return
                 viewModelScope.launch { settings.setBlocklistEnabled(!current) }
@@ -145,8 +155,8 @@ class SettingsViewModel @Inject constructor(
     /** OK on the focused row. */
     fun activate(kind: SettingsKind) {
         when (kind) {
-            SettingsKind.SEARCH_ENGINE, SettingsKind.TEXT_ZOOM, SettingsKind.BLOCKLIST,
-            SettingsKind.NIGHT_MODE, SettingsKind.HINT_BAR,
+            SettingsKind.SEARCH_ENGINE, SettingsKind.TEXT_ZOOM, SettingsKind.PAGE_ZOOM,
+            SettingsKind.BLOCKLIST, SettingsKind.NIGHT_MODE, SettingsKind.HINT_BAR,
             -> adjust(kind, left = false)
             SettingsKind.UPDATE_BLOCKLIST -> updateBlocklist()
             SettingsKind.CLEAR_HISTORY -> _state.update { it.copy(pendingClear = true) }
@@ -213,6 +223,7 @@ class SettingsViewModel @Inject constructor(
         fun defaultRows(): List<SettingsRow> = listOf(
             SettingsRow("engine", SettingsKind.SEARCH_ENGINE, SettingsValue.Engine(SearchEngine.DUCKDUCKGO)),
             SettingsRow("zoom", SettingsKind.TEXT_ZOOM, SettingsValue.Percent(100)),
+            SettingsRow("page_zoom", SettingsKind.PAGE_ZOOM, SettingsValue.Percent(100)),
             SettingsRow("blocklist", SettingsKind.BLOCKLIST, SettingsValue.Toggle(true)),
             SettingsRow("update", SettingsKind.UPDATE_BLOCKLIST, SettingsValue.Action),
             SettingsRow("night", SettingsKind.NIGHT_MODE, SettingsValue.Toggle(false)),

@@ -171,6 +171,7 @@ fun SettingsScreen(
 private val ADJUSTABLE_KINDS = setOf(
     SettingsKind.SEARCH_ENGINE,
     SettingsKind.TEXT_ZOOM,
+    SettingsKind.PAGE_ZOOM,
     SettingsKind.BLOCKLIST,
     SettingsKind.NIGHT_MODE,
     SettingsKind.HINT_BAR,
@@ -180,6 +181,7 @@ private val ADJUSTABLE_KINDS = setOf(
 private fun settingsRowLabel(kind: SettingsKind): String = when (kind) {
     SettingsKind.SEARCH_ENGINE -> stringResource(R.string.settings_search_engine)
     SettingsKind.TEXT_ZOOM -> stringResource(R.string.settings_text_zoom)
+    SettingsKind.PAGE_ZOOM -> stringResource(R.string.settings_page_zoom)
     SettingsKind.BLOCKLIST -> stringResource(R.string.settings_blocklist)
     SettingsKind.UPDATE_BLOCKLIST -> stringResource(R.string.settings_update_blocklist)
     SettingsKind.NIGHT_MODE -> stringResource(R.string.settings_night_mode)

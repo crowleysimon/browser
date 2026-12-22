@@ -58,6 +58,7 @@ class SettingsFlowTest : FlowTestBase() {
 
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
+    private fun storePageZoom() = runBlocking { settings.pageZoomPercent.first() }
     private fun storeBlocklist() = runBlocking { settings.blocklistEnabled.first() }
     private fun storeHints() = runBlocking { settings.hintBarStyle.first() }
     private fun storeNight() = runBlocking { settings.nightMode.first() }
@@ -73,17 +74,19 @@ class SettingsFlowTest : FlowTestBase() {
             .assertIsDisplayed()
         composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("4 ${str(R.string.settings_update_blocklist)}")
+        composeRule.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("5 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
+        composeRule.onNodeWithText("5 ${str(R.string.settings_update_blocklist)}")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("6 ${str(R.string.settings_hint_bar)}: Default")
+        composeRule.onNodeWithText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("7 ${str(R.string.settings_clear_history)}")
+        composeRule.onNodeWithText("7 ${str(R.string.settings_hint_bar)}: Default")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("8 ${str(R.string.settings_licences)}")
+        composeRule.onNodeWithText("8 ${str(R.string.settings_clear_history)}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("9 ${str(R.string.settings_licences)}")
             .assertIsDisplayed()
     }
 
@@ -91,13 +94,16 @@ class SettingsFlowTest : FlowTestBase() {
     fun settingsReflectsValuesSeededThroughTheRealStore() {
         runBlocking {
             settings.setTextZoomPercent(175)
+            settings.setPageZoomPercent(145)
             settings.setBlocklistEnabled(false)
         }
         openSettings()
 
         composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 175%")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 145%")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
             .assertIsDisplayed()
     }
 
@@ -160,16 +166,33 @@ class SettingsFlowTest : FlowTestBase() {
     }
 
     @Test
+    fun rightOnThePageZoomRowStepsItByFive() {
+        openSettings()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+
+        composeRule.waitUntilExactlyOneExists(
+            hasText("3 ${str(R.string.settings_page_zoom)}: 105%"),
+            5_000,
+        )
+        org.junit.Assert.assertEquals(105, storePageZoom())
+        org.junit.Assert.assertEquals(100, storeZoom())
+    }
+
+    @Test
     fun okOnTheBlocklistRowTogglesIt() {
         openSettings()
         org.junit.Assert.assertTrue(storeBlocklist())
 
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         composeRule.waitUntilExactlyOneExists(
-            hasText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}"),
+            hasText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}"),
             5_000,
         )
         org.junit.Assert.assertFalse(storeBlocklist())
@@ -178,7 +201,7 @@ class SettingsFlowTest : FlowTestBase() {
     @Test
     fun rightOnTheHintBarRowChangesItsStyle() {
         openSettings()
-        repeat(5) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         org.junit.Assert.assertEquals(
             com.crowleysimon.browser.settings.HintBarStyle.DEFAULT,
             storeHints(),
@@ -187,7 +210,7 @@ class SettingsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
         composeRule.waitUntilExactlyOneExists(
-            hasText("6 ${str(R.string.settings_hint_bar)}: Compact"),
+            hasText("7 ${str(R.string.settings_hint_bar)}: Compact"),
             5_000,
         )
         org.junit.Assert.assertEquals(
@@ -199,13 +222,13 @@ class SettingsFlowTest : FlowTestBase() {
     @Test
     fun rightOnTheNightModeRowFlipsTheStoredSetting() {
         openSettings()
-        repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(5) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         org.junit.Assert.assertFalse(storeNight())
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         composeRule.waitUntilExactlyOneExists(
-            hasText("5 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}"),
+            hasText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}"),
             5_000,
         )
         org.junit.Assert.assertTrue(storeNight())
@@ -218,7 +241,7 @@ class SettingsFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         openSettings()
-        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.clear_history_confirm_title))
@@ -237,7 +260,7 @@ class SettingsFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         openSettings()
-        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.clear_history_confirm_title))
@@ -257,7 +280,7 @@ class SettingsFlowTest : FlowTestBase() {
     @Test
     fun okOnTheLicencesRowOpensTheLicencesList() {
         openSettings()
-        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -271,7 +294,7 @@ class SettingsFlowTest : FlowTestBase() {
     @Test
     fun theLicencesScreenRendersEveryEntryAndItsLicenceThroughToTheLast() {
         openSettings()
-        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.licences_title))
 
@@ -293,7 +316,7 @@ class SettingsFlowTest : FlowTestBase() {
     @Test
     fun theLicencesListScrollsAndClosesWithBack() {
         openSettings()
-        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.licences_title))
 

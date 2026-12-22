@@ -103,6 +103,7 @@ class SettingsViewModelTest {
             listOf(
                 SettingsKind.SEARCH_ENGINE,
                 SettingsKind.TEXT_ZOOM,
+                SettingsKind.PAGE_ZOOM,
                 SettingsKind.BLOCKLIST,
                 SettingsKind.UPDATE_BLOCKLIST,
                 SettingsKind.NIGHT_MODE,
@@ -151,6 +152,21 @@ class SettingsViewModelTest {
         repeat(20) { viewModel.adjust(kind = SettingsKind.TEXT_ZOOM, left = true) }
         compose.waitForIdle()
         assertEquals(50, (viewModel.state.value.rows.first { it.kind == SettingsKind.TEXT_ZOOM }.value as SettingsValue.Percent).percent)
+    }
+
+    @Test
+    fun adjust_pageZoomClamps() {
+        val viewModel = vm()
+        compose.waitForIdle()
+        repeat(9) { viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = true) }
+        compose.waitForIdle()
+        assertEquals(55, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
+        viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = true)
+        compose.waitForIdle()
+        assertEquals(50, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
+        repeat(30) { viewModel.adjust(kind = SettingsKind.PAGE_ZOOM, left = false) }
+        compose.waitForIdle()
+        assertEquals(200, (viewModel.state.value.rows.first { it.kind == SettingsKind.PAGE_ZOOM }.value as SettingsValue.Percent).percent)
     }
 
     @Test

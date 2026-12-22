@@ -97,6 +97,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_search_engine">Search engine</string>
     <string name="settings_text_zoom">Text zoom</string>
+    <string name="settings_page_zoom">Page zoom</string>
     <string name="settings_blocklist">Ad blocking</string>
     <string name="settings_on">On</string>
     <string name="settings_off">Off</string>

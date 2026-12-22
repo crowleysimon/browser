@@ -105,9 +105,9 @@ class BlocklistFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.settings_title))
-        // Rows: 0 engine, 1 zoom, 2 blocking, 3 update blocklist.
-        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        composeRule.onNodeWithText("4 ${str(R.string.settings_update_blocklist)}")
+        // Rows: 0 engine, 1 text zoom, 2 page zoom, 3 blocking, 4 update blocklist.
+        repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        composeRule.onNodeWithText("5 ${str(R.string.settings_update_blocklist)}")
             .assertIsDisplayed()
     }
 
