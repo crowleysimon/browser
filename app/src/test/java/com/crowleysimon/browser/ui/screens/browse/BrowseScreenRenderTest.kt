@@ -1,6 +1,8 @@
 package com.crowleysimon.browser.ui.screens.browse
 
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
@@ -29,6 +31,7 @@ import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -285,6 +288,48 @@ class BrowseScreenRenderTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Example Domain").assertIsDisplayed()
+    }
+
+    @Test
+    fun browseScreen_touchScroll_keepsThePageSizeStableUntilTheGestureSettles() {
+        navigator.push(Screen.Browse("https://example.org"))
+        val vm = vm()
+        show(vm = vm)
+        vm.onTitle("Example Domain")
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
+
+        val webView = compose.activity.liveWebView()
+        val pageHeightBefore = compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height
+
+        // A finger drag: the scroll callback fires while the touch is still down.
+        // Moving the header here would resize the WebView under the gesture and
+        // cancel the drag, which is what makes touch scrolling feel resisted.
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 100f, 100f, 0),
+            )
+            webView.scrollTo(0, 200)
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
+        assertEquals(
+            "the page must keep its size while the finger is still down",
+            pageHeightBefore,
+            compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height,
+        )
+
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 10, MotionEvent.ACTION_UP, 100f, 100f, 0),
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Example Domain").assertDoesNotExist()
     }
 
     @Test
