@@ -42,6 +42,7 @@ class SettingsStoreTest {
         val (store, _) = newStore()
         assertEquals(SearchEngine.DUCKDUCKGO, store.searchEngine.first())
         assertEquals(100, store.textZoomPercent.first())
+        assertEquals(100, store.pageZoomPercent.first())
         assertEquals(true, store.blocklistEnabled.first())
         assertEquals(false, store.nightMode.first())
         assertEquals(null, store.blocklistUpdatedAt.first())
@@ -52,14 +53,25 @@ class SettingsStoreTest {
         val (store, _) = newStore()
         store.setSearchEngine(SearchEngine.BING)
         store.setTextZoomPercent(130)
+        store.setPageZoomPercent(125)
         store.setBlocklistEnabled(false)
         store.setNightMode(true)
         store.setBlocklistUpdatedAt(12345L)
         assertEquals(SearchEngine.BING, store.searchEngine.first())
         assertEquals(130, store.textZoomPercent.first())
+        assertEquals(125, store.pageZoomPercent.first())
         assertEquals(false, store.blocklistEnabled.first())
         assertEquals(true, store.nightMode.first())
         assertEquals(12345L, store.blocklistUpdatedAt.first())
+    }
+
+    @Test
+    fun pageZoom_isClampedToItsBounds() = runTest(dispatcher) {
+        val (store, _) = newStore()
+        store.setPageZoomPercent(10)
+        assertEquals(SettingsStore.MIN_PAGE_ZOOM, store.pageZoomPercent.first())
+        store.setPageZoomPercent(500)
+        assertEquals(SettingsStore.MAX_PAGE_ZOOM, store.pageZoomPercent.first())
     }
 
     @Test

@@ -33,6 +33,9 @@ class SettingsStore(
     val textZoomPercent: Flow<Int> =
         prefs.data.map { it[TEXT_ZOOM_KEY] ?: DEFAULT_TEXT_ZOOM }
 
+    val pageZoomPercent: Flow<Int> =
+        prefs.data.map { it[PAGE_ZOOM_KEY] ?: DEFAULT_PAGE_ZOOM }
+
     val blocklistEnabled: Flow<Boolean> =
         prefs.data.map { it[BLOCKLIST_ENABLED_KEY] ?: DEFAULT_BLOCKLIST_ENABLED }
 
@@ -65,6 +68,10 @@ class SettingsStore(
         prefs.edit { it[TEXT_ZOOM_KEY] = percent.coerceIn(MIN_TEXT_ZOOM, MAX_TEXT_ZOOM) }
     }
 
+    suspend fun setPageZoomPercent(percent: Int) {
+        prefs.edit { it[PAGE_ZOOM_KEY] = percent.coerceIn(MIN_PAGE_ZOOM, MAX_PAGE_ZOOM) }
+    }
+
     suspend fun setBlocklistEnabled(enabled: Boolean) {
         prefs.edit { it[BLOCKLIST_ENABLED_KEY] = enabled }
     }
@@ -91,13 +98,17 @@ class SettingsStore(
 
     companion object {
         const val DEFAULT_TEXT_ZOOM = 100
+        const val DEFAULT_PAGE_ZOOM = 100
         const val DEFAULT_BLOCKLIST_ENABLED = true
         const val DEFAULT_NIGHT_MODE = false
         const val MIN_TEXT_ZOOM = 50
         const val MAX_TEXT_ZOOM = 200
+        const val MIN_PAGE_ZOOM = 50
+        const val MAX_PAGE_ZOOM = 200
 
         val SEARCH_ENGINE_KEY = stringPreferencesKey("search_engine")
         val TEXT_ZOOM_KEY = intPreferencesKey("text_zoom_percent")
+        val PAGE_ZOOM_KEY = intPreferencesKey("page_zoom_percent")
         val BLOCKLIST_ENABLED_KEY = booleanPreferencesKey("blocklist_enabled")
         val NIGHT_MODE_KEY = booleanPreferencesKey("night_mode")
         val BLOCKLIST_UPDATED_KEY = longPreferencesKey("blocklist_updated_at")
