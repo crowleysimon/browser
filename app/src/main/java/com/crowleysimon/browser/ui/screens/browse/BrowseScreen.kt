@@ -46,6 +46,7 @@ import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.CrossAppIntents
 import com.crowleysimon.browser.web.FeedDiscovery
 import com.crowleysimon.browser.web.LinkMode
+import com.crowleysimon.browser.web.PageZoom
 import com.crowleysimon.browser.web.UrlRules
 import com.crowleysimon.browser.web.WebViewFactory
 import com.crowleysimon.browser.web.scrollPage
@@ -67,6 +68,7 @@ fun BrowseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val webView = remember { WebViewFactory.create(context, viewModel, viewModel.blocklistState) }
+    val pageZoomApplier = remember(webView) { PageZoomApplier(webView::zoomBy) }
     var readerBusy by remember { mutableStateOf(false) }
     val readerEvaluateJs = remember {
         val readability = context.assets.open(com.crowleysimon.browser.reader.ReaderEngine.READABILITY_ASSET)
@@ -205,6 +207,9 @@ fun BrowseScreen(
     }
     LaunchedEffect(state.zoom) {
         webView.settings.textZoom = state.zoom
+    }
+    LaunchedEffect(state.pageZoom) {
+        pageZoomApplier.apply(state.pageZoom)
     }
     LaunchedEffect(state.mode, state.readerArticle, state.night) {
         val article = state.readerArticle
@@ -742,5 +747,21 @@ private fun ErrorPane(
                 Text(stringResource(R.string.browse_error_retry_action))
             }
         }
+    }
+}
+
+/**
+ * Applies page zoom as relative factors from the last percentage applied to a
+ * WebView, so a fresh WebView can jump straight to a stored non-default zoom.
+ */
+internal class PageZoomApplier(
+    private val zoomBy: (Float) -> Unit,
+) {
+    private var appliedPercent = 100
+
+    fun apply(targetPercent: Int) {
+        if (targetPercent == appliedPercent) return
+        zoomBy(PageZoom.factor(appliedPercent, targetPercent))
+        appliedPercent = targetPercent
     }
 }

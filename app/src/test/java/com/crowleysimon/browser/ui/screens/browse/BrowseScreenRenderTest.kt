@@ -119,6 +119,36 @@ class BrowseScreenRenderTest {
     }
 
     @Test
+    fun pageZoomApplier_tracksAppliedPercentAndSkipsNoOpAt100() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+
+        applier.apply(100)
+        assertTrue("opening at the default zoom must not call zoomBy", factors.isEmpty())
+
+        applier.apply(105)
+        assertEquals(1, factors.size)
+        assertEquals(1.05f, factors[0], 0.0001f)
+
+        applier.apply(105)
+        assertEquals("an unchanged target must not call zoomBy again", 1, factors.size)
+
+        applier.apply(110)
+        assertEquals(2, factors.size)
+        assertEquals(110f / 105f, factors[1], 0.0001f)
+    }
+
+    @Test
+    fun pageZoomApplier_appliesStoredNonDefaultZoomToAFreshWebView() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+
+        applier.apply(150)
+
+        assertEquals(listOf(1.5f), factors)
+    }
+
+    @Test
     fun browseScreen_rendersThePageHintsIncludingAddressInsteadOfZoom() {
         navigator.push(Screen.Browse("https://example.org"))
         show()
