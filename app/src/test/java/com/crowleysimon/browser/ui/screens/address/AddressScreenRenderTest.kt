@@ -3,6 +3,7 @@ package com.crowleysimon.browser.ui.screens.address
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -126,30 +127,23 @@ class AddressScreenRenderTest {
         compose.onNodeWithText(str(R.string.hint_go)).assertIsDisplayed()
         compose.onNodeWithText("Suggestions").assertIsDisplayed()
         // Suggestions exist, so ▼ belongs to them; the app no longer offers
-        // Back as the keyboard key while the field is focused.
+        // Back as the keyboard key while the field is focused, and the IME's
+        // `#` mode switch has no tappable app action to advertise.
         compose.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
-        compose.assertHintBarPinned(str(R.string.hint_digits))
+        compose.onNodeWithTag("hint-#").assertDoesNotExist()
+        compose.assertHintBarPinned(str(R.string.hint_suggestions))
     }
 
     @Test
-    fun addressScreen_namesTheKeyThatSwitchesTheImeToDigitsAndSymbols() {
+    fun addressScreen_fieldHintsAreAllTappable() {
         navigator.push(Screen.Address)
         show()
 
-        // Typing goes through Traditional T9, which never sends the pressed
-        // digits: five digit presses become a word ("Illnp"), so an IP address
-        // or a URL path is untypable until the IME is switched to 123. Its
-        // default mode key is `#`, which the app's night-mode gate already
-        // leaves to the IME while the field has focus. The field-focused bar
-        // must name it: without this hint nothing on the screen says a numeric
-        // mode exists.
-        //
-        // The label is literal on purpose: this test is the proof for the
-        // change, and referring to the new `hint_digits` resource would fail
-        // compilation (not the assertion) when the production change is
-        // reverted.
-        compose.onNodeWithTag("hint-#").assertIsDisplayed()
-        compose.onNodeWithText("123 / symbols").assertIsDisplayed()
+        // Every displayed hint is wired to the same action as its key, so
+        // touch users have a working fallback for OK and ▼ Suggestions.
+        compose.onNodeWithTag("hint-OK").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("hint-▼").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("hint-#").assertDoesNotExist()
     }
 
     @Test
@@ -258,7 +252,7 @@ class AddressScreenRenderTest {
         // takes the flexible middle, so the bar floats directly under it
         // unless that state is weighted too.
         compose.onNodeWithText("Search for zzzz").assertIsDisplayed()
-        compose.assertHintBarPinned(str(R.string.hint_digits))
+        compose.assertHintBarPinned(str(R.string.hint_suggestions))
     }
 
     @Test

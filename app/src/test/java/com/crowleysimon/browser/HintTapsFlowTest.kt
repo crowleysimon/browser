@@ -74,6 +74,7 @@ class HintTapsFlowTest : FlowTestBase() {
     private fun openPage(): WebView {
         history(page, "Alpha", 1_000L)
         awaitHome()
+        awaitText("1 Alpha")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)

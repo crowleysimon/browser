@@ -2,6 +2,7 @@ package com.crowleysimon.browser.ui.screens.browse
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -488,29 +489,48 @@ fun BrowseContent(
     onOpenTabs: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var headerVisible by remember { mutableStateOf(true) }
+    val headerVisible = remember { mutableStateOf(true) }
+    val chrome = remember(webView) {
+        HeaderScrollController(
+            onApply = { headerVisible.value = it },
+            scheduleSettle = { runnable, delay ->
+                webView.removeCallbacks(runnable)
+                webView.postDelayed(runnable, delay)
+            },
+            cancelSettle = { runnable -> webView.removeCallbacks(runnable) },
+        )
+    }
 
     // Every new destination, status message, mode change or error brings the
     // strip back, even if the previous page left it hidden.
-    LaunchedEffect(state.url) { headerVisible = true }
-    LaunchedEffect(state.status) { if (state.status != null) headerVisible = true }
-    LaunchedEffect(state.mode) { headerVisible = true }
-    LaunchedEffect(state.error) { if (state.error != null) headerVisible = true }
+    LaunchedEffect(state.url) { chrome.show() }
+    LaunchedEffect(state.status) { if (state.status != null) chrome.show() }
+    LaunchedEffect(state.mode) { chrome.show() }
+    LaunchedEffect(state.error) { if (state.error != null) chrome.show() }
     LaunchedEffect(state.linkMode, state.selectedLink) {
-        if (state.linkMode) headerVisible = true
+        if (state.linkMode) chrome.show()
     }
 
     // The strip is in the column above the page and auto-hides on scroll down,
-    // giving its height back to the WebView instead of uncovering it.
+    // giving its height back to the WebView instead of uncovering it. Touch
+    // scrolls are held until the gesture settles because resizing the WebView
+    // mid-drag cancels Chromium's scroll gesture (see HeaderScrollController).
     DisposableEffect(webView) {
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            when {
-                scrollY == 0 -> headerVisible = true
-                scrollY > oldScrollY -> headerVisible = false
-                scrollY < oldScrollY -> headerVisible = true
-            }
+            chrome.onScroll(scrollY, oldScrollY)
         }
-        onDispose { webView.setOnScrollChangeListener(null) }
+        webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> chrome.onTouchStart()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> chrome.onTouchEnd()
+            }
+            false
+        }
+        onDispose {
+            webView.setOnScrollChangeListener(null)
+            webView.setOnTouchListener(null)
+            chrome.dispose()
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -518,7 +538,7 @@ fun BrowseContent(
         // page starts below its bottom edge, so the page's first element is
         // never clipped underneath it.
         StatusHeader(
-            visible = headerVisible,
+            visible = headerVisible.value,
             state = state,
             modifier = Modifier.fillMaxWidth(),
         )

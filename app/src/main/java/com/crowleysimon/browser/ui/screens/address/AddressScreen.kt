@@ -356,14 +356,16 @@ fun AddressScreen(
             }
         }
         // While the field owns the IME, the bar names only app-owned actions:
-        // OK, the D-pad route into the suggestions, and the IME's mode key.
-        // Back is the IME's key and can silently undo a T9 word instead of
-        // hiding the keyboard, so it is not advertised. With no suggestions
-        // there is nowhere for ▼ to go, so it becomes the explicit Hide
-        // keyboard action rather than a dead chip. Once focus leaves the field,
-        // the bar names the list instead: OK opens the selected row, ▲ returns
-        // to the field, and Back closes the screen. With no rows there is no
-        // action to describe, so the bar hides.
+        // OK and the D-pad route into the suggestions. Back is the IME's key
+        // and can silently undo a T9 word instead of hiding the keyboard, so
+        // it is not advertised. With no suggestions there is nowhere for ▼ to
+        // go, so it becomes the explicit Hide keyboard action rather than a
+        // dead chip. The IME's `#` mode key is not advertised: the app cannot
+        // switch the IME's own input mode on tap, and every displayed hint
+        // must stay tappable. Once focus leaves the field, the bar names the
+        // list instead: OK opens the selected row, ▲ returns to the field, and
+        // Back closes the screen. With no rows there is no action to describe,
+        // so the bar hides.
         val hasSuggestions = state.suggestions.isNotEmpty()
         HintBar(
             hints = when {
@@ -382,17 +384,6 @@ fun AddressScreen(
                             onClick = leaveField,
                         )
                     },
-                    // The field is edited through Traditional T9, whose default
-                    // Next Input Mode key is `#` (abc → Predictive → 123). The
-                    // app's own `#` shortcut is gated while the field has focus,
-                    // so the key reaches the IME and is the only route to literal
-                    // digits and punctuation for IP addresses, ports and query
-                    // strings. Name it here, or nothing on the screen advertises
-                    // that a 123 mode exists.
-                    Hint(
-                        key = "#",
-                        label = stringResource(R.string.hint_digits),
-                    ),
                 )
                 hasSuggestions -> buildList {
                     add(Hint(key = "OK", label = stringResource(R.string.hint_open), onClick = { viewModel.activateFocused(state.suggestions.getOrNull(selected)) }))
