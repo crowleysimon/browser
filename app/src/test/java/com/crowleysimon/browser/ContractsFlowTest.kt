@@ -264,7 +264,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
-        composeRule.assertHintBarPinned(str(R.string.hint_digits)) // Address
+        composeRule.assertHintBarPinned(str(R.string.hint_suggestions)) // Address
 
         // The IME owns the first Back; the second leaves Address.
         key(KeyEvent.KEYCODE_BACK)

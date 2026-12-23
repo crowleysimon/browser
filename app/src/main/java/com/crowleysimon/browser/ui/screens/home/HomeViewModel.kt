@@ -65,7 +65,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun activate(url: String) {
-        tabManager.openTab(url, activate = true)
+        tabManager.openOrSwitchTo(url)
         navigator.push(Screen.Browse(url))
     }
 

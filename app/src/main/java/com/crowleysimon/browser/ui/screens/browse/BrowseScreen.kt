@@ -580,8 +580,8 @@ fun BrowseContent(
         // Reload and Tabs. Address is named because it is the only visible
         // route to a new URL for a keypad user who does not guess OK or Call;
         // text zoom moved to Settings as the less central action. Link mode
-        // swaps in the link keys so the digits, OK and 0 (new tab) are
-        // explained in place.
+        // swaps in the link keys so OK and 0 (new tab) are explained in
+        // place; the on-page strip names the digits.
         // When the error pane replaces the page, the bar follows the pane: OK
         // edits a refused address or retries a failure, and none of the page
         // actions are advertised because there is no visible page to act on.
@@ -596,7 +596,6 @@ fun BrowseContent(
                 )
 
                 state.linkMode -> listOf(
-                    Hint(key = "1-9", label = openLabel),
                     Hint(key = "OK", label = openLabel, onClick = onOpenSelectedLink),
                     Hint(key = "0", label = newTabLabel, onClick = onOpenSelectedLinkInNewTab),
                     Hint(key = "5", label = closeLabel, onClick = onExitLinks),
