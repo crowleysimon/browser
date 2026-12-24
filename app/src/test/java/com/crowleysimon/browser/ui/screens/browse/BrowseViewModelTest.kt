@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -46,9 +47,12 @@ import java.time.Clock
 class RecordingHistorySource : HistorySource {
     val visits = mutableListOf<Pair<String, String>>()
     override fun recents(limit: Int): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
+    var failWrite = false
     override fun all(): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
     override fun candidates(query: String): Flow<List<HistoryEntity>> = MutableStateFlow(emptyList())
     override suspend fun recordVisit(url: String, title: String) { visits.add(url to title) }
+    override suspend fun tryRecordVisit(url: String, title: String): com.crowleysimon.browser.data.PersistenceOutcome =
+        if (failWrite) com.crowleysimon.browser.data.PersistenceOutcome.FAILED else super<HistorySource>.tryRecordVisit(url, title)
     override suspend fun clear() {}
 }
 
@@ -57,6 +61,9 @@ class RecordingBookmarkSource : BookmarkSource {
     override fun observeAll(): Flow<List<BookmarkEntity>> = MutableStateFlow(emptyList())
     override fun candidates(query: String): Flow<List<BookmarkEntity>> = MutableStateFlow(emptyList())
     override suspend fun save(url: String, title: String) { saved.add(url to title) }
+    var failWrite = false
+    override suspend fun trySave(url: String, title: String): com.crowleysimon.browser.data.PersistenceOutcome =
+        if (failWrite) com.crowleysimon.browser.data.PersistenceOutcome.FAILED else super<BookmarkSource>.trySave(url, title)
     override suspend fun delete(entity: BookmarkEntity) {}
     override suspend fun findByUrl(url: String): BookmarkEntity? = null
 }
@@ -481,4 +488,86 @@ class BrowseViewModelTest {
         assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
         assertEquals(1, viewModel.state.value.reloadToken)
     }
+    @Test
+    fun failedHistoryAndBookmarkWritesDoNotCorruptPageOrShowSaved() {
+        val viewModel = vm()
+        viewModel.start("https://good.example/")
+        history.failWrite = true
+        viewModel.onPageFinished("https://good.example/")
+        compose.waitForIdle()
+        assertEquals("https://good.example/", viewModel.currentUrl())
+        assertEquals(emptyList<Pair<String, String>>(), history.visits)
+        bookmarks.failWrite = true
+        viewModel.saveBookmark()
+        compose.waitForIdle()
+        assertEquals("storage_error", viewModel.state.value.status)
+        assertEquals(emptyList<Pair<String, String>>(), bookmarks.saved)
+    }
+
+    @Test
+    fun delayedExtraction_rejectedAfterNavigationTabExitReloadAndEntryChanges() {
+        val viewModel = vm()
+        val json = """{"title":"T","content":"<p>article</p>","textContent":"${"x".repeat(200)}"}"""
+        fun result(request: ReaderRequest) = ReaderResult(json, request)
+        viewModel.start("https://one.example/", entryToken = 1)
+        viewModel.openLinkInNewTab("https://two.example/")
+        val navigation = viewModel.beginReaderRequest(1)!!
+        viewModel.onNavigationStarted()
+        assertFalse(viewModel.onArticleExtracted(result(navigation)))
+        assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
+        val tab = viewModel.beginReaderRequest(1)!!
+        viewModel.cycleTab(1)
+        assertFalse(viewModel.onArticleExtracted(result(tab)))
+        val reload = viewModel.beginReaderRequest(1)!!
+        viewModel.retry()
+        assertFalse(viewModel.onArticleExtracted(result(reload)))
+        val exit = viewModel.beginReaderRequest(1)!!
+        viewModel.exitReader()
+        assertFalse(viewModel.onArticleExtracted(result(exit)))
+        val previousEntry = viewModel.beginReaderRequest(1)!!
+        viewModel.start("https://four.example", entryToken = 2)
+        assertFalse(viewModel.onArticleExtracted(result(previousEntry)))
+    }
+
+    @Test
+    fun readerRequest_uniqueAndSameEntryReentryIsNotAChange() {
+        val viewModel = vm()
+        viewModel.start("https://one.example/", entryToken = 1)
+        val first = viewModel.beginReaderRequest(1)!!
+        assertTrue(viewModel.onArticleExtracted(ReaderResult("{}", first)))
+        val second = viewModel.beginReaderRequest(1)!!
+        assertTrue(first.requestId < second.requestId)
+        viewModel.start("https://ignored.example/", entryToken = 1)
+        assertFalse(viewModel.isStale(second))
+        viewModel.onNavigationStarted()
+        assertTrue(viewModel.isStale(second))
+    }
+
+    @Test
+    fun readerRequest_replayedResultIsRejected() {
+        val viewModel = vm()
+        viewModel.start("https://one.example/", entryToken = 1)
+        val request = viewModel.beginReaderRequest(1)!!
+        val result = ReaderResult("{}", request)
+        assertTrue(viewModel.onArticleExtracted(result))
+        assertEquals("no_article", viewModel.state.value.status)
+        assertFalse(viewModel.onArticleExtracted(result.copy(json = "not a duplicate")))
+        assertEquals("no_article", viewModel.state.value.status)
+    }
+
+    @Test
+    fun readerTransition_resetsBusyBeforeInvalidatingPendingRequest() {
+        val viewModel = vm()
+        viewModel.start("https://one.example/", entryToken = 1)
+        var busy = false
+        viewModel.setReaderTransitionListener { busy = false }
+        viewModel.beginReaderRequest(1)!!
+        busy = true
+
+        viewModel.onNavigationStarted()
+
+        assertFalse(busy)
+        assertTrue(viewModel.beginReaderRequest(1) != null)
+    }
+
 }

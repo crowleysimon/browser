@@ -147,6 +147,12 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
+        if (state.storageFailed) {
+            MutedText(
+                text = stringResource(R.string.settings_write_failed),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
         val adjustLabel = stringResource(R.string.hint_adjust)
         HintBar(
             hints = listOfNotNull(

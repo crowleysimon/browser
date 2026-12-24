@@ -5,7 +5,11 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -50,7 +54,7 @@ class BlocklistUpdaterTest {
         File(context.filesDir, BlocklistLoader.FILE_NAME + ".part").delete()
     }
 
-    private fun updater(minHosts: Int = 3000): BlocklistUpdater =
+    private fun updater(minHosts: Int = 3000, maxHosts: Int = 200_000, maxBytes: Int = 8 * 1024 * 1024, atomicReplace: (File, File) -> Boolean = { part, target -> part.renameTo(target) }): BlocklistUpdater =
         BlocklistUpdater(
             client = OkHttpClient.Builder()
                 .connectTimeout(2, TimeUnit.SECONDS)
@@ -61,6 +65,10 @@ class BlocklistUpdaterTest {
             clock = clock,
             loader = loader,
             minHosts = minHosts,
+            maxHosts = maxHosts,
+            maxBytes = maxBytes,
+            listUrl = server.url("/list").toString(),
+            atomicReplace = atomicReplace,
         )
 
     @Test
@@ -111,4 +119,73 @@ class BlocklistUpdaterTest {
         val result = updater(minHosts = 3).update(url = "http://127.0.0.1:$port/list")
         assertTrue(result is BlocklistUpdater.UpdateResult.Failure)
     }
+    private val validHosts get() = (1..501).joinToString("\n") { "host-$it.example" }
+
+    @Test fun byteAndRuleCaps_PreserveLastGoodAndTemp() {
+        val dir = context.filesDir
+        val file = File(dir, "blocklist.txt").apply { writeText(validHosts) }
+        state.hosts = BlocklistRules.parse(validHosts)
+        server.start()
+        val updater = updater(maxBytes = 32, maxHosts = 700)
+        server.enqueue(MockResponse().setBody(validHosts))
+        assertTrue(runBlocking { updater.update() } is BlocklistUpdater.UpdateResult.Failure)
+        assertEquals(validHosts, file.readText())
+        assertFalse(file.resolveSibling("blocklist.txt.part").exists())
+        val rules = updater(maxHosts = 400, minHosts = 1)
+        server.enqueue(MockResponse().setBody(validHosts))
+        assertTrue(runBlocking { rules.update() } is BlocklistUpdater.UpdateResult.Failure)
+        assertEquals(validHosts, file.readText())
+    }
+
+    @Test fun cancelledDownloadIsNonfatalAndKeepsPreviousList() {
+        val dir = context.filesDir
+        server.start()
+        val updater = updater(minHosts = 1)
+        server.enqueue(MockResponse().setBody(validHosts).setBodyDelay(1, TimeUnit.SECONDS))
+        val original = state.hosts
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        val job = scope.launch { updater.update() }
+        server.takeRequest(2, TimeUnit.SECONDS) ?: error("download did not start")
+        job.cancel()
+        assertTrue(runBlocking { withTimeoutOrNull(10_000) { job.join() } != null || job.isCompleted })
+        assertFalse(File(dir, BlocklistLoader.FILE_NAME).exists())
+        assertEquals(original, state.hosts)
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    @Test fun concurrentJoinAndCancellationShareOneSuccessfulDownload() {
+        val target = File(context.filesDir, BlocklistLoader.FILE_NAME)
+        server.start()
+        val updater = updater(minHosts = 1)
+        server.enqueue(MockResponse().setBody(validHosts).setBodyDelay(200, TimeUnit.MILLISECONDS))
+        runBlocking {
+            withTimeout(30_000) {
+                val first = kotlinx.coroutines.CoroutineScope(
+                    kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+                ).launch { updater.update() }
+                server.takeRequest(2, TimeUnit.SECONDS) ?: error("download did not start")
+                val second = async { updater.update() }
+                first.cancel()
+                assertTrue(second.await() is BlocklistUpdater.UpdateResult.Ok)
+            }
+        }
+        assertEquals(validHosts, target.readText())
+        assertEquals(501, state.hosts.size)
+        assertFalse(target.resolveSibling("blocklist.txt.part").exists())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun renameFailurePreservesKnownGoodContents() {
+        val dir = context.filesDir
+        val target = File(dir, BlocklistLoader.FILE_NAME).apply { writeText(validHosts) }
+        state.hosts = BlocklistRules.parse(validHosts)
+        val updater = updater(minHosts = 1, atomicReplace = { _, _ -> false })
+        server.start()
+        server.enqueue(MockResponse().setBody("replacement.example"))
+        assertTrue(runBlocking { updater.update() } is BlocklistUpdater.UpdateResult.Failure)
+        assertEquals(validHosts, target.readText())
+        assertEquals(501, state.hosts.size)
+        assertFalse(File(dir, BlocklistLoader.FILE_NAME + ".part").exists())
+    }
+
 }

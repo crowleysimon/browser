@@ -13,6 +13,11 @@ interface HistorySource {
     fun all(): Flow<List<HistoryEntity>>
     fun candidates(query: String): Flow<List<HistoryEntity>>
     suspend fun recordVisit(url: String, title: String)
+    suspend fun tryRecordVisit(url: String, title: String): PersistenceOutcome =
+        persistenceWrite { recordVisit(url, title) }
+    suspend fun tryRemoveVisit(url: String): PersistenceOutcome =
+        persistenceWrite { removeVisit(url) }
+    suspend fun tryClear(): PersistenceOutcome = persistenceWrite { clear() }
 
     /**
      * Takes back the visit recorded for [url], for a load that turned out to
@@ -30,6 +35,10 @@ interface BookmarkSource {
     suspend fun save(url: String, title: String)
     suspend fun delete(entity: BookmarkEntity)
     suspend fun findByUrl(url: String): BookmarkEntity?
+    suspend fun trySave(url: String, title: String): PersistenceOutcome =
+        persistenceWrite { save(url, title) }
+    suspend fun tryDelete(entity: BookmarkEntity): PersistenceOutcome =
+        persistenceWrite { delete(entity) }
 }
 
 class HistoryRepository(

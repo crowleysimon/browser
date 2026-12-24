@@ -20,6 +20,8 @@ interface ClientEvents {
     }
 
     fun onPageFinished(url: String)
+    /** The current main-frame load is being replaced; invalidate page-scoped callbacks. */
+    fun onNavigationStarted() {}
     fun onHttpRefused(url: String)
 
     /**

@@ -182,6 +182,7 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     implementation(libs.sentry.android)
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":benchmark"))

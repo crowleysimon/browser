@@ -6,6 +6,8 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.crowleysimon.browser.ui.tabs.TabManager.Companion.MAX_SNAPSHOT_BYTES
+import com.crowleysimon.browser.ui.tabs.TabManager.Companion.MAX_TOTAL_SNAPSHOT_BYTES
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -182,4 +184,59 @@ class TabManagerTest {
             assertEquals("Updated", manager.state.value.activeTab?.title)
         }
     }
+    @Test
+    fun tabAndSnapshotBudgets_evictOnlyNonactiveAndKeepMetadataBounded() {
+        val manager = TabManager(maxTabs = 3, maxSnapshots = 2)
+        val first = manager.openTab("https://one.example")
+        val second = manager.openTab("https://two.example", activate = false)
+        val third = manager.openTab("https://three.example", activate = false)
+        manager.saveWebViewState(first.id, Bundle().apply { putString("history", "one") })
+        manager.getWebViewState(first.id)
+        manager.saveWebViewState(second.id, Bundle().apply { putString("history", "two") })
+        manager.saveWebViewState(third.id, Bundle().apply { putString("history", "three") })
+        assertNull(manager.state.value.tabs.single { it.id == first.id }.webViewState)
+        assertTrue(manager.getWebViewState(second.id) != null)
+        manager.openTab("https://four.example")
+        assertEquals(3, manager.state.value.count)
+        assertEquals("https://four.example", manager.state.value.activeTab?.url)
+        assertTrue(manager.state.value.tabs.none { it.id == first.id })
+        val state = Bundle(); manager.saveState(state)
+        assertEquals(3, state.getParcelableArrayList(TabManager.KEY_TABS, Bundle::class.java)!!.size)
+        assertTrue(state.keySet().none { it.contains("webView") })
+    }
+
+    @Test
+    fun oversizedAndNestedSnapshot_isRejectedWithoutReplacingLastGoodState() {
+        val manager = TabManager(maxTabs = 1, maxSnapshots = 1)
+        val tab = manager.openTab("https://one.example")
+        val good = Bundle().apply { putString("url", "https://one.example") }
+        manager.saveWebViewState(tab.id, good)
+        val nested = Bundle().apply {
+            putBundle("history", Bundle().apply { putByteArray("payload", ByteArray(MAX_SNAPSHOT_BYTES)) })
+        }
+        assertTrue(nested.deepSize() > MAX_SNAPSHOT_BYTES)
+        val retained = manager.getWebViewState(tab.id)
+        manager.saveWebViewState(tab.id, nested)
+        assertTrue("an oversized snapshot must not replace retained state", retained === manager.getWebViewState(tab.id))
+    }
+
+    @Test
+    fun snapshotByteBudget_survivesRepeatedSavesAndTabNavigation() {
+        val manager = TabManager(maxTabs = 10, maxSnapshots = 10)
+        val tabs = (1..5).map { manager.openTab("https://$it.example") }
+        tabs.forEach { tab ->
+            val bundle = Bundle().apply { putByteArray("history", ByteArray(450 * 1024)) }
+            assertTrue(bundle.deepSize() <= MAX_SNAPSHOT_BYTES)
+            // Saving the same tab repeatedly cannot avoid eviction or inflate its allowance.
+            manager.saveWebViewState(tab.id, bundle)
+            manager.saveWebViewState(tab.id, bundle)
+        }
+        val retained = manager.state.value.tabs.mapNotNull { it.webViewState }
+        assertTrue(retained.size <= 4)
+        assertTrue(retained.sumOf { it.deepSize() } <= MAX_TOTAL_SNAPSHOT_BYTES)
+        manager.saveWebViewState(tabs.first().id, Bundle().apply { putString("small", "state") })
+        manager.openInActiveOrNew("https://different.example")
+        assertTrue(manager.state.value.tabs.mapNotNull { it.webViewState }.sumOf { it.deepSize() } <= MAX_TOTAL_SNAPSHOT_BYTES)
+    }
+
 }

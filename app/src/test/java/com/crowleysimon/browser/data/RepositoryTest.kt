@@ -92,4 +92,15 @@ class RepositoryTest {
         assertTrue(rows[0].updatedAt >= rows[0].createdAt)
         assertFalse(rows.isEmpty())
     }
+
+    @Test
+    fun bookmarkReads_areBoundedWithDeterministicOrdering() = runTest {
+        repeat(2_005) { i ->
+            val id = "b-%04d".format(i)
+            db.bookmarkDao().upsert(BookmarkEntity(id, id, id, fixed.toEpochMilli(), fixed.toEpochMilli()))
+        }
+        val rows = bookmarkRepo.observeAll().first()
+        assertEquals(2_000, rows.size)
+        assertEquals((0 until 2_000).map { "b-%04d".format(it) }, rows.map { it.id })
+    }
 }

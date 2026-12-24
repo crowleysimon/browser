@@ -30,6 +30,11 @@ class FakeHistorySource : HistorySource {
         cleared++
         rows.value = emptyList()
     }
+
+    var failClear = false
+
+    override suspend fun tryClear(): com.crowleysimon.browser.data.PersistenceOutcome =
+        if (failClear) com.crowleysimon.browser.data.PersistenceOutcome.FAILED else super<HistorySource>.tryClear()
 }
 
 class FakeBookmarkSource : BookmarkSource {

@@ -12,6 +12,7 @@ import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.SearchEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,7 @@ data class SettingsState(
     val blocklistStatus: BlocklistStatus = BlocklistStatus.UNKNOWN,
     val blocklistUpdatedAt: Long? = null,
     val pendingClear: Boolean = false,
+    val storageFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -112,6 +114,27 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private var writeGeneration = 0L
+
+    /** A late failure cannot mask a newer successful user action; cancellation is never a write failure. */
+    private fun write(block: suspend () -> Any?) {
+        writeGeneration = if (writeGeneration == Long.MAX_VALUE) 1L else writeGeneration + 1L
+        val generation = writeGeneration
+        viewModelScope.launch {
+            val failed = try {
+                when (block()) {
+                    com.crowleysimon.browser.data.PersistenceOutcome.FAILED, false -> true
+                    else -> false
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                true
+            }
+            if (writeGeneration == generation) _state.update { it.copy(storageFailed = failed) }
+        }
+    }
+
     /** Left/Right adjust the focused row's value (cycles with wraparound). */
     fun adjust(kind: SettingsKind, left: Boolean) {
         when (kind) {
@@ -120,23 +143,23 @@ class SettingsViewModel @Inject constructor(
                 val engines = SearchEngine.entries
                 val index = engines.indexOf(current)
                 val next = if (left) (index - 1 + engines.size) % engines.size else (index + 1) % engines.size
-                viewModelScope.launch { settings.setSearchEngine(engines[next]) }
+                write { settings.setSearchEngine(engines[next]) }
             }
             SettingsKind.TEXT_ZOOM -> {
                 val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
-                viewModelScope.launch { settings.setTextZoomPercent(current + if (left) -10 else 10) }
+                write { settings.setTextZoomPercent(current + if (left) -10 else 10) }
             }
             SettingsKind.PAGE_ZOOM -> {
                 val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
-                viewModelScope.launch { settings.setPageZoomPercent(current + if (left) -5 else 5) }
+                write { settings.setPageZoomPercent(current + if (left) -5 else 5) }
             }
             SettingsKind.BLOCKLIST -> {
                 val current = currentValue<SettingsValue.Toggle>(kind)?.on ?: return
-                viewModelScope.launch { settings.setBlocklistEnabled(!current) }
+                write { settings.setBlocklistEnabled(!current) }
             }
             SettingsKind.NIGHT_MODE -> {
                 val current = currentValue<SettingsValue.Toggle>(kind)?.on ?: return
-                viewModelScope.launch { settings.setNightMode(!current) }
+                write { settings.setNightMode(!current) }
             }
             SettingsKind.HINT_BAR -> {
                 val current = currentValue<SettingsValue.HintStyle>(kind)?.style ?: return
@@ -146,7 +169,7 @@ class SettingsViewModel @Inject constructor(
                 } else {
                     (current.ordinal + 1) % styles.size
                 }
-                viewModelScope.launch { settings.setHintBarStyle(styles[next]) }
+                write { settings.setHintBarStyle(styles[next]) }
             }
             else -> {}
         }
@@ -166,7 +189,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearAppearanceOverrides() {
-        viewModelScope.launch { settings.clearAppearanceOverrides() }
+        write { settings.clearAppearanceOverrides() }
     }
 
     private fun updateBlocklist() {
@@ -174,7 +197,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = updater.update()) {
                 is BlocklistUpdater.UpdateResult.Ok -> {
-                    settings.setBlocklistUpdatedAt(clockNow())
+                    write { settings.setBlocklistUpdatedAt(clockNow()) }
                     _state.update { it.copy(blocklistStatus = BlocklistStatus.UPDATED) }
                 }
                 is BlocklistUpdater.UpdateResult.Failure -> {
@@ -186,7 +209,7 @@ class SettingsViewModel @Inject constructor(
 
     fun clearHistoryConfirmed() {
         _state.update { it.copy(pendingClear = false) }
-        viewModelScope.launch { history.clear() }
+        write { history.tryClear() }
     }
 
     fun cancelClear() {

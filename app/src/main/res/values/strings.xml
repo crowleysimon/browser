@@ -61,6 +61,7 @@
     <string name="browse_links_empty">No links on this page</string>
     <string name="browse_links_hint">1-9 or OK opens a link</string>
     <string name="browse_saved">Saved to bookmarks</string>
+    <string name="browse_save_failed">Could not save bookmark — retry</string>
     <string name="browse_opened_in_new_tab">Opened in new tab</string>
     <string name="browse_no_feed_app">No feed or podcast app installed</string>
     <string name="browse_tab_indicator">Tab %1$d/%2$d</string>
@@ -113,6 +114,7 @@
     <string name="settings_clear_history">Clear history</string>
     <string name="settings_licences">Licences</string>
     <string name="settings_follow_family">Follow family</string>
+    <string name="settings_write_failed">Setting not saved — please retry</string>
 
     <!-- Licences -->
     <string name="licences_title">Licences</string>

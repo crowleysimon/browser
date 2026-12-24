@@ -35,12 +35,21 @@ data class TabsState(
  * like [com.crowleysimon.browser.ui.nav.Navigator].
  */
 @Singleton
-class TabManager @Inject constructor() {
+class TabManager private constructor(
+    private val maxTabs: Int,
+    private val maxSnapshots: Int,
+) {
+    @Inject constructor() : this(DEFAULT_MAX_TABS, DEFAULT_MAX_SNAPSHOTS)
+    internal constructor(maxTabs: Int, maxSnapshots: Int, testBudget: Unit = Unit) : this(maxTabs, maxSnapshots)
+    init { require(maxTabs >= 1 && maxSnapshots >= 0) }
     private val _state = MutableStateFlow(TabsState())
     val state: StateFlow<TabsState> = _state.asStateFlow()
 
     private val lock = Any()
     private var nextId = 1L
+    private var useSequence = 0L
+    private val lastSnapshotUse = mutableMapOf<String, Long>()
+    private val snapshotBytes = mutableMapOf<String, Int>()
 
     /** Opens a new tab for [url], activating it unless [activate] is false. */
     fun openTab(url: String, activate: Boolean = true): BrowserTab = synchronized(lock) {
@@ -55,6 +64,7 @@ class TabManager @Inject constructor() {
             tabs = current.tabs + tab,
             activeTabId = nextActive,
         )
+        evictOldestInactiveTabs()
         return tab
     }
 
@@ -95,6 +105,8 @@ class TabManager @Inject constructor() {
         )
         val nextTabs = current.tabs.toMutableList().apply { set(activeIndex, updated) }
         _state.value = current.copy(tabs = nextTabs)
+        lastSnapshotUse.remove(activeId)
+        snapshotBytes.remove(activeId)
         return updated
     }
 
@@ -147,13 +159,15 @@ class TabManager @Inject constructor() {
             current.activeTabId != tabId -> current.activeTabId
             else -> remaining[removedIndex.coerceAtMost(remaining.lastIndex)].id
         }
+        lastSnapshotUse.remove(tabId)
+        snapshotBytes.remove(tabId)
         _state.value = TabsState(tabs = remaining, activeTabId = nextActiveId)
         _state.value.activeTab
     }
 
     /** Closes every open tab. */
     fun closeAllTabs() {
-        synchronized(lock) { _state.value = TabsState() }
+        synchronized(lock) { lastSnapshotUse.clear(); snapshotBytes.clear(); _state.value = TabsState() }
     }
 
     /** Keeps the active tab's live [url] and/or [title] in sync with the WebView. */
@@ -179,16 +193,55 @@ class TabManager @Inject constructor() {
             val current = _state.value
             val index = current.tabs.indexOfFirst { it.id == tabId }
             if (index < 0) return
+            val copy = Bundle(webViewState)
+            val bytes = copy.deepSize()
+            if (bytes > MAX_SNAPSHOT_BYTES) return
+            snapshotBytes[tabId] = bytes
+            lastSnapshotUse[tabId] = ++useSequence
             val nextTabs = current.tabs.toMutableList().apply {
-                set(index, get(index).copy(webViewState = Bundle(webViewState)))
+                set(index, get(index).copy(webViewState = copy))
             }
             _state.value = current.copy(tabs = nextTabs)
+            evictLeastRecentlyUsedSnapshots()
         }
     }
 
     /** Returns the saved `WebView` state for [tabId], if any. */
     fun getWebViewState(tabId: String): Bundle? = synchronized(lock) {
-        _state.value.tabs.firstOrNull { it.id == tabId }?.webViewState
+        _state.value.tabs.firstOrNull { it.id == tabId }?.webViewState?.also {
+            lastSnapshotUse[tabId] = ++useSequence
+        }
+    }
+
+    /** Retains only four most recently touched bundles and never stores them in Activity state. */
+    private fun evictLeastRecentlyUsedSnapshots() {
+        val snapshots = _state.value.tabs.filter { it.webViewState != null }
+        var remainingBytes = snapshots.sumOf { snapshotBytes[it.id] ?: 0 }
+        var remainingCount = snapshots.size
+        if (remainingBytes <= MAX_TOTAL_SNAPSHOT_BYTES && remainingCount <= maxSnapshots) return
+        val evictions = snapshots.sortedBy { lastSnapshotUse[it.id] ?: 0L }
+            .takeWhile {
+                (remainingCount > maxSnapshots || remainingBytes > MAX_TOTAL_SNAPSHOT_BYTES).also { excess ->
+                    if (excess) {
+                        remainingCount--
+                        remainingBytes -= snapshotBytes[it.id] ?: 0
+                    }
+                }
+            }.map { it.id }.toSet()
+        evictions.forEach { lastSnapshotUse.remove(it); snapshotBytes.remove(it) }
+        _state.value = _state.value.copy(tabs = _state.value.tabs.map {
+            if (it.id in evictions) it.copy(webViewState = null) else it
+        })
+    }
+
+    /** At capacity, evict the oldest non-active tab rather than dropping an active browsing session. */
+    private fun evictOldestInactiveTabs() {
+        val excess = _state.value.count - maxTabs
+        if (excess <= 0) return
+        val evictions = _state.value.tabs.filterNot { it.id == _state.value.activeTabId }
+            .take(excess).map { it.id }.toSet()
+        evictions.forEach { lastSnapshotUse.remove(it); snapshotBytes.remove(it) }
+        _state.value = _state.value.copy(tabs = _state.value.tabs.filterNot { it.id in evictions })
     }
 
     /** Writes open tab metadata into [outState] so tabs survive process death. */
@@ -228,11 +281,17 @@ class TabManager @Inject constructor() {
             val maxParsedId = restored.mapNotNull { it.id.removePrefix("tab-").toLongOrNull() }
                 .maxOrNull() ?: 0L
             nextId = maxOf(savedNextId, maxParsedId + 1L)
+            lastSnapshotUse.clear(); snapshotBytes.clear()
             _state.value = TabsState(tabs = restored, activeTabId = activeId)
+            evictOldestInactiveTabs()
         }
     }
 
-    private companion object {
+    companion object {
+        const val DEFAULT_MAX_TABS = 20
+        const val DEFAULT_MAX_SNAPSHOTS = 4
+        const val MAX_SNAPSHOT_BYTES = 512 * 1024
+        const val MAX_TOTAL_SNAPSHOT_BYTES = 2 * 1024 * 1024
         const val KEY_TABS = "tabs.entries"
         const val KEY_ACTIVE_TAB_ID = "tabs.activeTabId"
         const val KEY_NEXT_ID = "tabs.nextId"

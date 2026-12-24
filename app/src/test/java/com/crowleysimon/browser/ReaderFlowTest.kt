@@ -1,10 +1,13 @@
 package com.crowleysimon.browser
 
+import android.net.Uri
 import android.view.KeyEvent
 import android.webkit.ValueCallback
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.liveWebView
@@ -19,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,8 +136,8 @@ class ReaderFlowTest : FlowTestBase() {
         awaitReaderLoad(webView)
         val loaded = shadowOf(webView).lastLoadDataWithBaseURL
         assertEquals(
-            "the reader document must keep the web page as its base URL",
-            page,
+            "Reader must use its explicit local origin, not source-page privileges",
+            "https://reader.local/",
             loaded.baseUrl,
         )
         assertTrue(
@@ -145,6 +149,45 @@ class ReaderFlowTest : FlowTestBase() {
             loaded.data.contains("Body paragraph"),
         )
         assertTrue("the byline must be rendered too", loaded.data.contains("A. Writer"))
+        assertTrue("Reader contains a restrictive CSP", loaded.data.contains("script-src 'none'"))
+        assertFalse("Reader JavaScript must be disabled", webView.settings.javaScriptEnabled)
+
+        key(KeyEvent.KEYCODE_STAR)
+        awaitLastLoadedUrl(webView, page)
+        assertTrue("Normal browsing restores JavaScript", webView.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun readerBlocksSubresourcesWithoutBlockingAnOutgoingPage() {
+        val webView = openPage()
+        deliver(starRunsExtraction(webView), JSONObject.quote(articleJson))
+        awaitReaderLoad(webView)
+        pageEvent(webView) { it.loadUrl(ReaderDocument.BASE_URL) }
+
+        fun request(url: String, mainFrame: Boolean = false) = object : WebResourceRequest {
+            override fun getUrl(): Uri = Uri.parse(url)
+            override fun isForMainFrame(): Boolean = mainFrame
+            override fun isRedirect(): Boolean = false
+            override fun hasGesture(): Boolean = false
+            override fun getMethod(): String = "GET"
+            override fun getRequestHeaders(): Map<String, String> = emptyMap()
+        }
+
+        pageEvent(webView) {
+            assertEquals(
+                403,
+                it.webViewClient.shouldInterceptRequest(it, request("https://one.example/tracker.png"))?.statusCode,
+            )
+            assertEquals(
+                403,
+                it.webViewClient.shouldInterceptRequest(it, request("data:text/html,forbidden"))?.statusCode,
+            )
+            assertNull(it.webViewClient.shouldInterceptRequest(it, request(ReaderDocument.BASE_URL)))
+            assertNull(
+                "normal anchor navigation must remain available from Reader",
+                it.webViewClient.shouldInterceptRequest(it, request(page, mainFrame = true)),
+            )
+        }
     }
 
     @Test

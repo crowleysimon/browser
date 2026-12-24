@@ -71,7 +71,8 @@ fun BrowseScreen(
     val webView = remember { WebViewFactory.create(context, viewModel, viewModel.blocklistState) }
     val pageZoomApplier = remember(webView) { PageZoomApplier(webView::zoomBy) }
     var lastZoomPageToken by remember(webView) { mutableStateOf(state.pageFinishedToken) }
-    var readerBusy by remember { mutableStateOf(false) }
+    val readerBusy = remember { mutableStateOf(false) }
+    val onReaderTransition: () -> Unit = { readerBusy.value = false }
     val readerEvaluateJs = remember {
         val readability = context.assets.open(com.crowleysimon.browser.reader.ReaderEngine.READABILITY_ASSET)
             .bufferedReader().use { it.readText() }
@@ -80,22 +81,42 @@ fun BrowseScreen(
         com.crowleysimon.browser.reader.ReaderEngine.buildEvaluateJs(readability, extract)
     }
 
+    val entryToken = navigator.topEntryToken
+    LaunchedEffect(state.activeTabId, state.url, state.readerGeneration, state.mode, entryToken) {
+        onReaderTransition()
+        if (state.mode == BrowseMode.WEB) webView.settings.javaScriptEnabled = true
+    }
+    DisposableEffect(viewModel, onReaderTransition) {
+        viewModel.setReaderTransitionListener(onReaderTransition)
+        onDispose { viewModel.setReaderTransitionListener {} }
+    }
+
     // Reader toggle shared by the `*` override and the hint bar (busy-guarded).
     val toggleReader: () -> Unit = {
         when (state.mode) {
             com.crowleysimon.browser.ui.screens.browse.BrowseMode.WEB -> {
-                if (!readerBusy) {
-                    readerBusy = true
-                    webView.evaluateJavascript(readerEvaluateJs) { result ->
-                        viewModel.onArticleExtracted(
-                            com.crowleysimon.browser.reader.ReaderEngine.unwrapEvaluateResult(result),
-                        )
-                        readerBusy = false
+                if (!readerBusy.value) {
+                    val request = viewModel.beginReaderRequest(entryToken)
+                    if (request != null) {
+                        readerBusy.value = true
+                        webView.evaluateJavascript(readerEvaluateJs) { result ->
+                            viewModel.onArticleExtracted(
+                                ReaderResult(
+                                    com.crowleysimon.browser.reader.ReaderEngine.unwrapEvaluateResult(result),
+                                    request,
+                                ),
+                            )
+                            // A rejected result still completes this composition's callback.
+                            readerBusy.value = false
+                        }
                     }
                 }
             }
 
-            com.crowleysimon.browser.ui.screens.browse.BrowseMode.READER -> viewModel.exitReader()
+            BrowseMode.READER -> {
+                viewModel.exitReader()
+                readerBusy.value = false
+            }
         }
     }
 
@@ -188,7 +209,6 @@ fun BrowseScreen(
         navigator.push(Screen.PageMore)
     }
 
-    val entryToken = navigator.topEntryToken
     LaunchedEffect(entryToken, initialUrl, autoReader) {
         viewModel.start(initialUrl, autoReader = autoReader, entryToken = entryToken)
         // Restore the session's current page (returning from Address over an
@@ -231,8 +251,16 @@ fun BrowseScreen(
             val html = com.crowleysimon.browser.reader.ReaderTemplate.render(
                 article = article,
                 dark = state.night,
+                sourceUrl = state.url,
             )
-            webView.loadDataWithBaseURL(state.url, html, "text/html", "utf-8", state.url)
+            webView.settings.javaScriptEnabled = false
+            webView.loadDataWithBaseURL(
+                com.crowleysimon.browser.reader.ReaderDocument.BASE_URL,
+                html,
+                "text/html",
+                "utf-8",
+                null,
+            )
         }
     }
     LaunchedEffect(state.reloadToken) {
@@ -442,6 +470,9 @@ fun BrowseScreen(
     }
     DisposableEffect(Unit) {
         onDispose {
+            readerBusy.value = false
+            viewModel.onWebViewDisposed()
+            webView.settings.javaScriptEnabled = true
             saveCurrentTabState()
             webView.destroy()
         }
@@ -713,6 +744,7 @@ private fun StatusStrip(state: BrowseState) {
                     "new_tab" -> stringResource(R.string.browse_opened_in_new_tab)
                     "no_feed_app" -> stringResource(R.string.browse_no_feed_app)
                     "no_links" -> stringResource(R.string.browse_links_empty)
+                    "storage_error" -> stringResource(R.string.browse_save_failed)
                     else -> stringResource(R.string.browse_saved)
                 },
             )

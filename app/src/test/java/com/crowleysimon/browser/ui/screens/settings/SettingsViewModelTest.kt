@@ -248,4 +248,20 @@ class SettingsViewModelTest {
         assertEquals(false, viewModel.state.value.pendingClear)
         assertEquals(1, history.cleared)
     }
+
+    @Test
+    fun clearHistoryFailedThenSucceeded_reportsLatestWriteWithoutAutomaticRetry() {
+        val viewModel = vm()
+        history.failClear = true
+        viewModel.clearHistoryConfirmed()
+        compose.waitForIdle()
+        assertTrue(viewModel.state.value.storageFailed)
+        assertEquals(0, history.cleared)
+
+        history.failClear = false
+        viewModel.clearHistoryConfirmed()
+        compose.waitForIdle()
+        assertEquals(false, viewModel.state.value.storageFailed)
+        assertEquals(1, history.cleared)
+    }
 }
