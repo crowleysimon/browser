@@ -49,7 +49,10 @@ object WebViewFactory {
             events = events,
         )
         webView.webChromeClient = BrowserWebChromeClient(events)
-        webView.setBackgroundColor(0xFF101418.toInt())
+        webView.setBackgroundColor(LIGHT_BACKGROUND)
         return webView
     }
+
+    const val LIGHT_BACKGROUND: Int = 0xFFFFFFFF.toInt()
+    const val DARK_BACKGROUND: Int = 0xFF101418.toInt()
 }

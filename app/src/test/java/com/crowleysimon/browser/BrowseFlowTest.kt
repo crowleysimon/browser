@@ -126,8 +126,10 @@ class BrowseFlowTest : FlowTestBase() {
         // through a coroutine into the real store, hence the poll.
         key(KeyEvent.KEYCODE_3)
         awaitPersisted(::storeZoom, 110)
+        awaitPersisted(::storePageZoom, 105)
         key(KeyEvent.KEYCODE_1)
         awaitPersisted(::storeZoom, 100)
+        awaitPersisted(::storePageZoom, 100)
     }
 
     @Test
@@ -144,8 +146,10 @@ class BrowseFlowTest : FlowTestBase() {
 
         held(KeyEvent.KEYCODE_3, repeats = 3)
         awaitPersisted(::storeZoom, 110)
+        awaitPersisted(::storePageZoom, 105)
         held(KeyEvent.KEYCODE_1, repeats = 3)
         awaitPersisted(::storeZoom, 100)
+        awaitPersisted(::storePageZoom, 100)
     }
 
     @Test
@@ -187,6 +191,7 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
+    private fun storePageZoom() = runBlocking { settings.pageZoomPercent.first() }
     private fun storeNight() = runBlocking { settings.nightMode.first() }
     private fun storeBlocking() = runBlocking { settings.blocklistEnabled.first() }
 
@@ -480,12 +485,14 @@ class BrowseFlowTest : FlowTestBase() {
     fun theZoomKeysStepTheZoomThroughTheStoreAndOntoTheRealWebView() {
         val webView = openPage()
         assertEquals(100, storeZoom())
+        assertEquals(100, storePageZoom())
 
         key(KeyEvent.KEYCODE_3)
 
         // The page's "3" key steps zoom up; the store is half the claim and
         // the live view is the other half.
         awaitPersisted(::storeZoom, 110)
+        awaitPersisted(::storePageZoom, 105)
         assertEquals(
             "the page must actually be re-zoomed, not just the setting",
             110,
@@ -502,11 +509,14 @@ class BrowseFlowTest : FlowTestBase() {
         // ViewModel adopts the stored zoom through its collector, so without
         // that handshake a write still in flight can publish an older value
         // between presses and the burst stops short of the clamp under load.
-        repeat(20) { step ->
+        repeat(21) { step ->
             key(KeyEvent.KEYCODE_3)
             val expected = (100 + 10 * (step + 1))
                 .coerceAtMost(BrowseViewModel.MAX_ZOOM)
+            val expectedPage = (100 + 5 * (step + 1))
+                .coerceAtMost(BrowseViewModel.MAX_ZOOM)
             awaitPersisted(::storeZoom, expected)
+            awaitPersisted(::storePageZoom, expectedPage)
             awaitAppliedZoom(expected)
         }
 
@@ -519,6 +529,7 @@ class BrowseFlowTest : FlowTestBase() {
             BrowseViewModel.MAX_ZOOM,
             applied,
         )
+        assertEquals(BrowseViewModel.MAX_ZOOM, storePageZoom())
         assertTrue(
             "the page must never be rendered past the maximum, store or not",
             applied <= BrowseViewModel.MAX_ZOOM,
@@ -526,12 +537,18 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     @Test
-    fun aStoredZoomIsAppliedToThePageWhenItOpens() {
-        runBlocking { settings.setTextZoomPercent(150) }
+    fun aStoredZoomIsAppliedToTheTextZoomWhenItOpens() {
+        runBlocking {
+            settings.setTextZoomPercent(150)
+            settings.setPageZoomPercent(150)
+        }
         openPage()
 
         // `BrowseScreen` re-applies the stored zoom on composition, so a page
-        // opened at a user's chosen zoom is not shown at 100%.
+        // opened at a user's chosen zoom is not shown at 100%. Robolectric's
+        // ShadowWebView does not expose native page zoom, so page-zoom
+        // application is pinned by the PageZoomApplier tests in
+        // BrowseScreenRenderTest instead of a vacuous store read here.
         assertEquals(150, composeRule.activity.liveWebView().settings.textZoom)
     }
 

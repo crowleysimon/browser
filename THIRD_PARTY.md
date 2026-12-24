@@ -23,6 +23,7 @@ with the libraries and included in the in-app Licences screen sources.
 - Sentry Android SDK (`io.sentry:sentry-android`) — optional release-build crash, ANR,
   and app-start reporting; ships native crash-handler libraries (`libsentry.so`,
   `libsentry-android.so`) (<https://github.com/getsentry/sentry-java>)
+- Jsoup HTML parser and allowlist sanitizer (<https://jsoup.org/>)
 - Robolectric (<https://github.com/robolectric/robolectric>) — test only
 
 ## Eclipse Public License 1.0

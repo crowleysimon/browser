@@ -1,6 +1,8 @@
 package com.crowleysimon.browser.ui.screens.browse
 
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
@@ -17,6 +19,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crowleysimon.browser.FailingSettingsDataStore
 import com.crowleysimon.browser.R
 import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.settings.SettingsStore
@@ -29,6 +32,7 @@ import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -116,6 +120,50 @@ class BrowseScreenRenderTest {
         // Browse's bar is three rows deep, so the last row is what has to be
         // at the bottom.
         compose.assertHintBarPinned("Address")
+    }
+
+    @Test
+    fun pageZoomApplier_tracksAppliedPercentAndSkipsNoOpAt100() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+
+        applier.apply(100)
+        assertTrue("opening at the default zoom must not call zoomBy", factors.isEmpty())
+
+        applier.apply(105)
+        assertEquals(1, factors.size)
+        assertEquals(1.05f, factors[0], 0.0001f)
+
+        applier.apply(105)
+        assertEquals("an unchanged target must not call zoomBy again", 1, factors.size)
+
+        applier.apply(110)
+        assertEquals(2, factors.size)
+        assertEquals(110f / 105f, factors[1], 0.0001f)
+    }
+
+    @Test
+    fun pageZoomApplier_appliesStoredNonDefaultZoomToAFreshWebView() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+
+        applier.apply(150)
+
+        assertEquals(listOf(1.5f), factors)
+    }
+
+    @Test
+    fun pageZoomApplier_reapplyAfterPageLoadUsesTheAbsoluteTarget() {
+        val factors = mutableListOf<Float>()
+        val applier = PageZoomApplier { factors += it }
+        applier.apply(150)
+        factors.clear()
+
+        // A new page starts back at 100% native zoom, so reapplying 155% must
+        // use 1.55, not the stale 155/150 ratio.
+        applier.reapply(155)
+
+        assertEquals(listOf(1.55f), factors)
     }
 
     @Test
@@ -244,6 +292,48 @@ class BrowseScreenRenderTest {
     }
 
     @Test
+    fun browseScreen_touchScroll_keepsThePageSizeStableUntilTheGestureSettles() {
+        navigator.push(Screen.Browse("https://example.org"))
+        val vm = vm()
+        show(vm = vm)
+        vm.onTitle("Example Domain")
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
+
+        val webView = compose.activity.liveWebView()
+        val pageHeightBefore = compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height
+
+        // A finger drag: the scroll callback fires while the touch is still down.
+        // Moving the header here would resize the WebView under the gesture and
+        // cancel the drag, which is what makes touch scrolling feel resisted.
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 100f, 100f, 0),
+            )
+            webView.scrollTo(0, 200)
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
+        assertEquals(
+            "the page must keep its size while the finger is still down",
+            pageHeightBefore,
+            compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height,
+        )
+
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 10, MotionEvent.ACTION_UP, 100f, 100f, 0),
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Example Domain").assertDoesNotExist()
+    }
+
+    @Test
     fun browseScreen_savingWhileTheHeaderIsHiddenBringsItBack() {
         navigator.push(Screen.Browse("https://example.org"))
         val vm = vm()
@@ -262,6 +352,33 @@ class BrowseScreenRenderTest {
 
         compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
         compose.onNodeWithText("Example Domain").assertIsDisplayed()
+    }
+
+    @Test
+    fun browseScreen_failedZoomAndNightWritesAreVisibleAndRecoverable() {
+        val faults = FailingSettingsDataStore()
+        faults.failReads = true
+        settings = SettingsStore(faults)
+        navigator.push(Screen.Browse("https://example.org"))
+        val vm = vm()
+        show(vm = vm)
+
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_1, true) }
+        compose.onNodeWithText(str(R.string.hint_night)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(90, vm.state.value.zoom)
+        assertEquals(95, vm.state.value.pageZoom)
+        assertTrue(vm.state.value.night)
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertIsDisplayed()
+
+        faults.failReads = false
+        faults.failWrites = false
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_3, true) }
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertDoesNotExist()
+        compose.waitForIdle()
+        assertEquals(100, vm.state.value.zoom)
+        assertEquals(100, vm.state.value.pageZoom)
     }
 
     @Test

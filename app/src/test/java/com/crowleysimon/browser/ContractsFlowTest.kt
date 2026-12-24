@@ -79,7 +79,7 @@ class ContractsFlowTest : FlowTestBase() {
 
     private fun openLicences() {
         openSettings()
-        key(KeyEvent.KEYCODE_8)
+        key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.licences_title))
     }
 
@@ -227,7 +227,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.settings_title))
-        key(KeyEvent.KEYCODE_8)
+        key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.licences_title))
 
         composeRule.onNodeWithText(second.name).assertIsSelected()
@@ -264,7 +264,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
-        composeRule.assertHintBarPinned(str(R.string.hint_digits)) // Address
+        composeRule.assertHintBarPinned(str(R.string.hint_suggestions)) // Address
 
         // The IME owns the first Back; the second leaves Address.
         key(KeyEvent.KEYCODE_BACK)

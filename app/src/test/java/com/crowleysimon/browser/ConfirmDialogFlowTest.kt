@@ -316,7 +316,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         awaitText(str(R.string.app_name))
         openSettings()
-        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.clear_history_confirm_title))
@@ -333,7 +333,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         twoHistoryRows()
         awaitText(str(R.string.app_name))
         openSettings()
-        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.clear_history_confirm_title))
 

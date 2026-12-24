@@ -1,12 +1,22 @@
 package com.crowleysimon.browser
 
+import android.net.Uri
 import android.view.KeyEvent
 import android.webkit.ValueCallback
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
+import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.FlowTestBase
+import com.crowleysimon.browser.testing.TestRequest
 import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -19,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,8 +143,8 @@ class ReaderFlowTest : FlowTestBase() {
         awaitReaderLoad(webView)
         val loaded = shadowOf(webView).lastLoadDataWithBaseURL
         assertEquals(
-            "the reader document must keep the web page as its base URL",
-            page,
+            "Reader must use its explicit local origin, not source-page privileges",
+            "https://reader.local/",
             loaded.baseUrl,
         )
         assertTrue(
@@ -145,6 +156,45 @@ class ReaderFlowTest : FlowTestBase() {
             loaded.data.contains("Body paragraph"),
         )
         assertTrue("the byline must be rendered too", loaded.data.contains("A. Writer"))
+        assertTrue("Reader contains a restrictive CSP", loaded.data.contains("script-src 'none'"))
+        assertFalse("Reader JavaScript must be disabled", webView.settings.javaScriptEnabled)
+
+        key(KeyEvent.KEYCODE_STAR)
+        awaitLastLoadedUrl(webView, page)
+        assertTrue("Normal browsing restores JavaScript", webView.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun readerBlocksSubresourcesWithoutBlockingAnOutgoingPage() {
+        val webView = openPage()
+        deliver(starRunsExtraction(webView), JSONObject.quote(articleJson))
+        awaitReaderLoad(webView)
+        pageEvent(webView) { it.loadUrl(ReaderDocument.BASE_URL) }
+
+        fun request(url: String, mainFrame: Boolean = false) = object : WebResourceRequest {
+            override fun getUrl(): Uri = Uri.parse(url)
+            override fun isForMainFrame(): Boolean = mainFrame
+            override fun isRedirect(): Boolean = false
+            override fun hasGesture(): Boolean = false
+            override fun getMethod(): String = "GET"
+            override fun getRequestHeaders(): Map<String, String> = emptyMap()
+        }
+
+        pageEvent(webView) {
+            assertEquals(
+                403,
+                it.webViewClient.shouldInterceptRequest(it, request("https://one.example/tracker.png"))?.statusCode,
+            )
+            assertEquals(
+                403,
+                it.webViewClient.shouldInterceptRequest(it, request("data:text/html,forbidden"))?.statusCode,
+            )
+            assertNull(it.webViewClient.shouldInterceptRequest(it, request(ReaderDocument.BASE_URL)))
+            assertNull(
+                "normal anchor navigation must remain available from Reader",
+                it.webViewClient.shouldInterceptRequest(it, request(page, mainFrame = true)),
+            )
+        }
     }
 
     @Test
@@ -240,6 +290,74 @@ class ReaderFlowTest : FlowTestBase() {
     }
 
     // ------------------------------------------------------- no double history
+
+    @Test
+    fun readerOwnStartAndRepeatedFinishPreserveReaderAndJavaScriptOff() {
+        val webView = openPage()
+        deliver(starRunsExtraction(webView), JSONObject.quote(articleJson))
+        awaitReaderLoad(webView)
+
+        pageEvent(webView) {
+            it.webViewClient.onPageStarted(it, ReaderDocument.BASE_URL, null)
+            assertFalse(it.settings.javaScriptEnabled)
+            it.webViewClient.onPageFinished(it, ReaderDocument.BASE_URL)
+            it.webViewClient.onPageFinished(it, ReaderDocument.BASE_URL)
+            assertFalse(it.settings.javaScriptEnabled)
+        }
+
+        assertTop(Screen.Browse(page))
+        composeRule.onAllNodes(hasTestTag("hint-*") and hasText("Web")).get(0).assertIsDisplayed()
+        assertNull(runBlocking { database.historyDao().all().first().firstOrNull { it.url == ReaderDocument.BASE_URL } })
+        composeRule.onAllNodesWithText(ReaderDocument.BASE_URL).assertCountEquals(0)
+
+        // Only an explicit user exit moves back to the source and restores JavaScript.
+        key(KeyEvent.KEYCODE_STAR)
+        awaitLastLoadedUrl(webView, page)
+        assertTrue(webView.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun refusedNewDestinationRejectsAnOldViewsExtractionBeforeAndAfterATabSwitch() {
+        val oldWebView = openPage()
+        val callback = starRunsExtraction(oldWebView)
+        val refused = "http://insecure.example/destination"
+
+        pageEvent(oldWebView) {
+            assertTrue(it.webViewClient.shouldOverrideUrlLoading(it, TestRequest(refused)))
+            // Deliberately no onPageStarted: this is the signposted-link race.
+        }
+        assertTop(Screen.Browse(page))
+        deliver(callback, JSONObject.quote(articleJson))
+        assertNull(shadowOf(oldWebView).lastLoadDataWithBaseURL)
+
+        key(KeyEvent.KEYCODE_9)
+        awaitText(str(R.string.address_hint))
+        composeRule.onNode(hasSetTextAction()).performTextInput("two.example")
+        composeRule.waitForIdle()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTop(Screen.Browse("https://two.example"))
+        val currentWebView = composeRule.activity.liveWebView()
+
+        deliver(callback, JSONObject.quote(articleJson))
+        assertNull(shadowOf(oldWebView).lastLoadDataWithBaseURL)
+        assertNull(shadowOf(currentWebView).lastLoadDataWithBaseURL)
+        assertNull(runBlocking { database.historyDao().all().first().firstOrNull { it.url == refused } })
+    }
+
+    @Test
+    fun errorBeforeStartRejectsAnAlreadyStagedExtraction() {
+        val webView = openPage()
+        val callback = starRunsExtraction(webView)
+        pageEvent(webView) {
+            it.webViewClient.onReceivedError(it, TestRequest(page), null)
+        }
+
+        deliver(callback, JSONObject.quote(articleJson))
+
+        assertNull(shadowOf(webView).lastLoadDataWithBaseURL)
+        composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true).assertIsDisplayed()
+        assertTop(Screen.Browse(page))
+    }
 
     @Test
     fun aReaderPageFinishDoesNotReRecordTheVisit() {

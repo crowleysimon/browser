@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.browser.R
 import com.crowleysimon.browser.reader.Article
 import com.crowleysimon.browser.ui.nav.Navigator
+import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.CrossAppIntents
 import com.crowleysimon.browser.web.DiscoveredFeed
 import com.crowleysimon.browser.web.UrlRules
@@ -45,6 +46,10 @@ sealed interface PageMoreRow {
     data class SubscribeFeed(val feed: DiscoveredFeed) : PageMoreRow {
         override val id: String = "feed:${feed.url}"
     }
+
+    data object Settings : PageMoreRow {
+        override val id: String = "settings"
+    }
 }
 
 /** Pure row builder for [PageMoreScreen], capped at 9 numbered items. */
@@ -56,9 +61,11 @@ fun buildPageMoreRows(state: BrowseState): List<PageMoreRow> = buildList {
         add(PageMoreRow.SaveArticle)
     }
     for (feed in state.feeds) {
-        if (size >= 9) break
+        // Keep the last slot for Settings so it is always reachable.
+        if (size >= 8) break
         add(PageMoreRow.SubscribeFeed(feed))
     }
+    add(PageMoreRow.Settings)
 }
 
 /**
@@ -82,6 +89,7 @@ fun PageMoreScreen(
                 runCatching {
                     context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                 }
+                navigator.pop()
             }
 
             PageMoreRow.SaveArticle -> {
@@ -92,6 +100,7 @@ fun PageMoreScreen(
                         context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                     }
                 }
+                navigator.pop()
             }
 
             is PageMoreRow.SubscribeFeed -> {
@@ -102,9 +111,15 @@ fun PageMoreScreen(
                 )
                 runCatching { context.startActivity(chooser) }
                     .onFailure { viewModel.onExternalAppUnavailable() }
+                navigator.pop()
+            }
+
+            PageMoreRow.Settings -> {
+                // Replace the menu so Back from Settings returns to the page.
+                navigator.pop()
+                navigator.push(Screen.Settings)
             }
         }
-        navigator.pop()
     }
 
     PageMoreContent(
@@ -152,6 +167,8 @@ fun PageMoreContent(
                         stringResource(R.string.page_more_subscribe_feed)
                     }
                 }
+
+                PageMoreRow.Settings -> stringResource(R.string.settings_title)
             }
             val secondary = when (item) {
                 is PageMoreRow.SubscribeFeed -> UrlRules.hostOf(item.feed.url) ?: item.feed.url

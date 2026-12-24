@@ -146,13 +146,14 @@ class SettingsScreenRenderTest {
         compose.onNodeWithText("1 ${str(R.string.settings_search_engine)}: ${str(R.string.engine_duckduckgo)}")
             .assertIsDisplayed()
         compose.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%").assertIsDisplayed()
-        compose.onNodeWithText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
+        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%").assertIsDisplayed()
+        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
             .assertIsDisplayed()
-        compose.onNodeWithText("5 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
+        compose.onNodeWithText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
             .assertIsDisplayed()
         // Action rows carry no value, just the label.
-        scrollTo("7 ${str(R.string.settings_clear_history)}").assertIsDisplayed()
-        scrollTo("8 ${str(R.string.settings_licences)}").assertIsDisplayed()
+        scrollTo("8 ${str(R.string.settings_clear_history)}").assertIsDisplayed()
+        scrollTo("9 ${str(R.string.settings_licences)}").assertIsDisplayed()
     }
 
     @Test
@@ -171,13 +172,13 @@ class SettingsScreenRenderTest {
         val vm = viewModel()
         show(vm)
 
-        compose.onNodeWithText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
+        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
             .performClick()
         compose.waitForIdle()
 
         // The label alone staying put would hide the toggle; the value beside
         // it is what tells the user the blocklist is now off.
-        compose.onNodeWithText("3 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
+        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
             .assertIsDisplayed()
     }
 
@@ -185,7 +186,7 @@ class SettingsScreenRenderTest {
     fun settingsScreen_licencesRowPushesTheLicencesScreen() {
         show()
 
-        scrollTo("8 ${str(R.string.settings_licences)}").performClick()
+        scrollTo("9 ${str(R.string.settings_licences)}").performClick()
         compose.waitForIdle()
 
         assertEquals(Screen.Licences, navigator.top)
@@ -198,7 +199,7 @@ class SettingsScreenRenderTest {
         )
         show()
 
-        scrollTo("7 ${str(R.string.settings_clear_history)}").performClick()
+        scrollTo("8 ${str(R.string.settings_clear_history)}").performClick()
         compose.waitForIdle()
 
         compose.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
@@ -209,6 +210,19 @@ class SettingsScreenRenderTest {
         compose.waitForIdle()
 
         assertEquals(1, history.cleared)
+    }
+
+    @Test
+    fun settingsScreen_pageZoomRowStepsIndependentlyFromTextZoom() = runTest(testDispatcher) {
+        val vm = viewModel()
+        show(vm)
+
+        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%").performClick()
+        compose.waitForIdle()
+
+        assertEquals(105, settings.pageZoomPercent.first())
+        assertEquals(100, settings.textZoomPercent.first())
+        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 105%").assertIsDisplayed()
     }
 
     @Test

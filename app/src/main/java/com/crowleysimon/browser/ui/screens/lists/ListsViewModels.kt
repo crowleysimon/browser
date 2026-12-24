@@ -33,7 +33,7 @@ class BookmarksViewModel @Inject constructor(
     private val source: BookmarkSource = bookmarks
 
     fun activate(url: String) {
-        tabManager.openTab(url, activate = true)
+        tabManager.openOrSwitchTo(url)
         navigator.push(Screen.Browse(url))
     }
 
@@ -57,7 +57,7 @@ class HistoryViewModel @Inject constructor(
     private val source: HistorySource = history
 
     fun activate(url: String) {
-        tabManager.openTab(url, activate = true)
+        tabManager.openOrSwitchTo(url)
         navigator.push(Screen.Browse(url))
     }
 

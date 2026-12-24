@@ -70,7 +70,14 @@ class MainActivity : ComponentActivity() {
         // equivalent is its internal player toggle).
         controller.poundHandler = {
             lifecycleScope.launch {
-                settings.setNightMode(!settings.nightMode.first())
+                val outcome = settings.setNightMode(!settings.nightMode.first())
+                if (outcome == com.crowleysimon.browser.data.PersistenceOutcome.FAILED &&
+                    navigator.top !is Screen.Settings
+                ) {
+                    // Settings consumes the corresponding store outcome, so this happens
+                    // once here, not once per active screen.
+                    navigator.push(Screen.Settings)
+                }
             }
             true
         }

@@ -46,6 +46,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
     private fun storeHintStyle() = runBlocking { settings.hintBarStyle.first() }
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
+    private fun storePageZoom() = runBlocking { settings.pageZoomPercent.first() }
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
     private fun nightIsOn() = runBlocking { settings.nightMode.first() }
 
@@ -108,17 +109,17 @@ class SettingsEffectFlowTest : FlowTestBase() {
         backToHome()
         composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
 
-        // Set it off through the UI: row 6, two rights from Default.
+        // Set it off through the UI: row 7, two rights from Default.
         openSettings()
-        downTo(5)
+        downTo(6)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         composeRule.waitUntilExactlyOneExists(
-            hasText("6 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_compact)}"),
+            hasText("7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_compact)}"),
             5_000,
         )
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         composeRule.waitUntilExactlyOneExists(
-            hasText("6 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_off)}"),
+            hasText("7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_off)}"),
             5_000,
         )
         assertEquals(
@@ -202,6 +203,27 @@ class SettingsEffectFlowTest : FlowTestBase() {
         assertEquals(200, storeZoom())
     }
 
+    @Test
+    fun steppingThePageZoomStopsAtTheMinimumAndLeavesTextZoom() {
+        runBlocking { settings.setPageZoomPercent(55) }
+        openSettings()
+        downTo(2)
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 55%").assertIsDisplayed()
+
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+
+        composeRule.waitUntilExactlyOneExists(
+            hasText("3 ${str(R.string.settings_page_zoom)}: 50%"),
+            5_000,
+        )
+        // A further Left at the floor must stay at 50%, not step to 45%.
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 50%").assertIsDisplayed()
+        assertEquals(50, storePageZoom())
+        assertEquals(100, storeZoom())
+    }
+
     // ---------------------------------------------------------- the engine
 
     @Test
@@ -258,7 +280,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
         // The cross-screen proof: the persisted setting is what Settings shows.
         composeRule.onNodeWithText(
-            "5 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}",
+            "6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}",
         ).assertIsDisplayed()
     }
 
@@ -284,7 +306,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
     @Test
     fun theLicencesListDoesNotWrapUpwards() {
         openSettings()
-        downTo(7)
+        downTo(8)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.licences_title))
         val first = com.crowleysimon.browser.data.Licenses.entries.first()

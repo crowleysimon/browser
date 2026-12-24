@@ -35,6 +35,11 @@ object Licenses {
             licence = "Apache-2.0",
         ),
         LicenseEntry(
+            groupPrefix = "org.jsoup",
+            name = "Jsoup HTML parser and safelist sanitizer",
+            licence = "MIT",
+        ),
+        LicenseEntry(
             groupPrefix = "org.robolectric",
             name = "Robolectric (test only)",
             licence = "MIT",

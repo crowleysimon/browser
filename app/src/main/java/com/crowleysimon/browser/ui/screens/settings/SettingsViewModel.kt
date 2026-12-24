@@ -12,6 +12,7 @@ import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.SearchEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 enum class SettingsKind {
     SEARCH_ENGINE,
     TEXT_ZOOM,
+    PAGE_ZOOM,
     BLOCKLIST,
     UPDATE_BLOCKLIST,
     NIGHT_MODE,
@@ -48,6 +50,7 @@ data class SettingsState(
     val blocklistStatus: BlocklistStatus = BlocklistStatus.UNKNOWN,
     val blocklistUpdatedAt: Long? = null,
     val pendingClear: Boolean = false,
+    val storageFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -68,7 +71,18 @@ class SettingsViewModel @Inject constructor(
             available && hasOverride
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private var observedStoreGeneration = 0L
+
     init {
+        viewModelScope.launch {
+            settings.writeOutcome.collect { write ->
+                // Delayed flow delivery and other producers must not hand an older result back to UI.
+                if (write.generation >= observedStoreGeneration) {
+                    observedStoreGeneration = write.generation
+                    _state.update { it.copy(storageFailed = write.outcome == com.crowleysimon.browser.data.PersistenceOutcome.FAILED) }
+                }
+            }
+        }
         viewModelScope.launch {
             settings.searchEngine.collect { engine ->
                 replaceValue(SettingsKind.SEARCH_ENGINE, SettingsValue.Engine(engine))
@@ -77,6 +91,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settings.textZoomPercent.collect { zoom ->
                 replaceValue(SettingsKind.TEXT_ZOOM, SettingsValue.Percent(zoom))
+            }
+        }
+        viewModelScope.launch {
+            settings.pageZoomPercent.collect { zoom ->
+                replaceValue(SettingsKind.PAGE_ZOOM, SettingsValue.Percent(zoom))
             }
         }
         viewModelScope.launch {
@@ -106,6 +125,27 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private var writeGeneration = 0L
+
+    /** A late failure cannot mask a newer successful user action; cancellation is never a write failure. */
+    private fun write(block: suspend () -> Any?) {
+        writeGeneration = if (writeGeneration == Long.MAX_VALUE) 1L else writeGeneration + 1L
+        val generation = writeGeneration
+        viewModelScope.launch {
+            val failed = try {
+                when (block()) {
+                    com.crowleysimon.browser.data.PersistenceOutcome.FAILED, false -> true
+                    else -> false
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                true
+            }
+            if (writeGeneration == generation) _state.update { it.copy(storageFailed = failed) }
+        }
+    }
+
     /** Left/Right adjust the focused row's value (cycles with wraparound). */
     fun adjust(kind: SettingsKind, left: Boolean) {
         when (kind) {
@@ -114,19 +154,23 @@ class SettingsViewModel @Inject constructor(
                 val engines = SearchEngine.entries
                 val index = engines.indexOf(current)
                 val next = if (left) (index - 1 + engines.size) % engines.size else (index + 1) % engines.size
-                viewModelScope.launch { settings.setSearchEngine(engines[next]) }
+                write { settings.setSearchEngine(engines[next]) }
             }
             SettingsKind.TEXT_ZOOM -> {
                 val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
-                viewModelScope.launch { settings.setTextZoomPercent(current + if (left) -10 else 10) }
+                write { settings.setTextZoomPercent(current + if (left) -10 else 10) }
+            }
+            SettingsKind.PAGE_ZOOM -> {
+                val current = currentValue<SettingsValue.Percent>(kind)?.percent ?: return
+                write { settings.setPageZoomPercent(current + if (left) -5 else 5) }
             }
             SettingsKind.BLOCKLIST -> {
                 val current = currentValue<SettingsValue.Toggle>(kind)?.on ?: return
-                viewModelScope.launch { settings.setBlocklistEnabled(!current) }
+                write { settings.setBlocklistEnabled(!current) }
             }
             SettingsKind.NIGHT_MODE -> {
                 val current = currentValue<SettingsValue.Toggle>(kind)?.on ?: return
-                viewModelScope.launch { settings.setNightMode(!current) }
+                write { settings.setNightMode(!current) }
             }
             SettingsKind.HINT_BAR -> {
                 val current = currentValue<SettingsValue.HintStyle>(kind)?.style ?: return
@@ -136,7 +180,7 @@ class SettingsViewModel @Inject constructor(
                 } else {
                     (current.ordinal + 1) % styles.size
                 }
-                viewModelScope.launch { settings.setHintBarStyle(styles[next]) }
+                write { settings.setHintBarStyle(styles[next]) }
             }
             else -> {}
         }
@@ -145,8 +189,8 @@ class SettingsViewModel @Inject constructor(
     /** OK on the focused row. */
     fun activate(kind: SettingsKind) {
         when (kind) {
-            SettingsKind.SEARCH_ENGINE, SettingsKind.TEXT_ZOOM, SettingsKind.BLOCKLIST,
-            SettingsKind.NIGHT_MODE, SettingsKind.HINT_BAR,
+            SettingsKind.SEARCH_ENGINE, SettingsKind.TEXT_ZOOM, SettingsKind.PAGE_ZOOM,
+            SettingsKind.BLOCKLIST, SettingsKind.NIGHT_MODE, SettingsKind.HINT_BAR,
             -> adjust(kind, left = false)
             SettingsKind.UPDATE_BLOCKLIST -> updateBlocklist()
             SettingsKind.CLEAR_HISTORY -> _state.update { it.copy(pendingClear = true) }
@@ -156,7 +200,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearAppearanceOverrides() {
-        viewModelScope.launch { settings.clearAppearanceOverrides() }
+        write { settings.clearAppearanceOverrides() }
     }
 
     private fun updateBlocklist() {
@@ -164,7 +208,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = updater.update()) {
                 is BlocklistUpdater.UpdateResult.Ok -> {
-                    settings.setBlocklistUpdatedAt(clockNow())
+                    write { settings.setBlocklistUpdatedAt(clockNow()) }
                     _state.update { it.copy(blocklistStatus = BlocklistStatus.UPDATED) }
                 }
                 is BlocklistUpdater.UpdateResult.Failure -> {
@@ -176,7 +220,7 @@ class SettingsViewModel @Inject constructor(
 
     fun clearHistoryConfirmed() {
         _state.update { it.copy(pendingClear = false) }
-        viewModelScope.launch { history.clear() }
+        write { history.tryClear() }
     }
 
     fun cancelClear() {
@@ -213,6 +257,7 @@ class SettingsViewModel @Inject constructor(
         fun defaultRows(): List<SettingsRow> = listOf(
             SettingsRow("engine", SettingsKind.SEARCH_ENGINE, SettingsValue.Engine(SearchEngine.DUCKDUCKGO)),
             SettingsRow("zoom", SettingsKind.TEXT_ZOOM, SettingsValue.Percent(100)),
+            SettingsRow("page_zoom", SettingsKind.PAGE_ZOOM, SettingsValue.Percent(100)),
             SettingsRow("blocklist", SettingsKind.BLOCKLIST, SettingsValue.Toggle(true)),
             SettingsRow("update", SettingsKind.UPDATE_BLOCKLIST, SettingsValue.Action),
             SettingsRow("night", SettingsKind.NIGHT_MODE, SettingsValue.Toggle(false)),

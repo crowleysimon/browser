@@ -17,11 +17,11 @@ Full-size mobile browsers bury narrow keypad screens under tiny tap targets, pop
 
 ## Highlights
 
-- **Browsing & tabs** — single reused WebView with quarter-page D-pad scrolling, history back/forward, multi-tab switching (`4`/`6` or tab switcher on `0`), link numbering (`5`), page reload (`8`), and text zoom (`1`/`3`, 50–200%).
-- **Host ad-blocking** — every request passes through `shouldInterceptRequest` against an in-memory host set (Peter Lowe's list, bundled in `assets/ad_hosts.txt`), with manual HTTPS list updates in Settings and no heavy CSS element-hiding engine.
-- **Reader mode** — Mozilla `Readability.js` injected on `*` extracts article title, byline, and body into a clean local HTML template (light and dark variants).
+- **Browsing & tabs** — single reused WebView with quarter-page D-pad scrolling, history back/forward, multi-tab switching (`4`/`6` or tab switcher on `0`), link numbering (`5`), page reload (`8`), and text zoom (`1`/`3`, 50–200%). At most 20 tabs are open; the oldest non-active tab is evicted at the cap. Four LRU WebView snapshots are retained in process memory (512 KiB each / 2 MiB total maximum, never in Activity saved state).
+- **Host ad-blocking** — every request passes through `shouldInterceptRequest` against an in-memory host set (Peter Lowe's list, bundled in `assets/ad_hosts.txt`), with manual HTTPS list updates in Settings and no heavy CSS element-hiding engine. Updates are single-flight and atomically replace a last-good list after bounded 8 MiB / 200,000-rule downloads.
+- **Reader mode** — Mozilla `Readability.js` injected on `*` extracts article title, byline, and body into a locally rendered, sanitized HTML template (light and dark variants). Reader uses `https://reader.local/`, disables JavaScript, forbids scripts/plugins/forms in its CSP, and makes no image/media subresource requests. Safe HTTP(S) links resolve against the source before moving to the local origin.
 - **Night mode** — `#` toggles a colour-override stylesheet on normal pages and the dark reader template, persisted locally.
-- **Page actions & cross-app handoff** — `7` opens Page actions to share pages, send extracted Reader articles via `ACTION_SEND` (e.g. to Notes), or subscribe to discovered RSS/podcast feeds (`feed:` / `ACTION_SEND`). Also accepts incoming `http`/`https` `ACTION_VIEW` intents.
+- **Page actions & cross-app handoff** — `7` opens Page actions to share pages, send extracted Reader articles via `ACTION_SEND` (e.g. to Notes), subscribe to discovered RSS/podcast feeds (`feed:` / `ACTION_SEND`), or open Settings without leaving the page. Also accepts incoming `http`/`https` `ACTION_VIEW` intents.
 - **Library & search** — local Room bookmarks and browsing history with ranked address-bar autocomplete across both, plus configurable search engine (DuckDuckGo default, Startpage, Google, Bing).
 - **Settings** — search engine, default text zoom, ad blocking toggle and manual blocklist update, night mode, hint-bar style (following shared Panel preferences unless overridden locally, with **Follow family** reset), clear history, and licences.
 
@@ -42,7 +42,7 @@ Browse screen controls:
 | `2` | Save bookmark for current page |
 | `4` / `6` | Previous / next open tab |
 | `5` | Toggle Link mode (numbers visible HTTPS links `1`–`9`; `0` opens selected link in new tab) |
-| `7` | Page actions (share page, save Reader article, subscribe to discovered feeds) |
+| `7` | Page actions (share page, save Reader article, subscribe to discovered feeds, Settings) |
 | `8` | Reload current page |
 | `9` | Open a new tab via the address bar |
 | `0` | Open Tab switcher (`*`/Call = new tab, `#` = close focused tab) |

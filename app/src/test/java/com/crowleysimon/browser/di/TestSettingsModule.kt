@@ -5,11 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.crowleysimon.browser.settings.SettingsStore
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
+import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import java.util.Optional
 import java.util.UUID
 import javax.inject.Singleton
 
@@ -25,10 +28,24 @@ import javax.inject.Singleton
 object TestSettingsModule {
     @Provides
     @Singleton
-    fun provideSettingsStore(@ApplicationContext context: Context): SettingsStore {
-        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create {
-            context.filesDir.resolve("settings-test-${UUID.randomUUID()}.preferences_pb")
+    fun provideSettingsStore(
+        @ApplicationContext context: Context,
+        configuredDataStore: Optional<DataStore<Preferences>>,
+    ): SettingsStore {
+        // Optional binding lets a single test inject storage faults without replacing
+        // SettingsStore or changing the real DataStore used by every other flow test.
+        val dataStore = configuredDataStore.orElseGet {
+            PreferenceDataStoreFactory.create {
+                context.filesDir.resolve("settings-test-${UUID.randomUUID()}.preferences_pb")
+            }
         }
         return SettingsStore(dataStore)
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+interface TestSettingsOptionalDataStore {
+    @BindsOptionalOf
+    fun optionalDataStore(): DataStore<Preferences>
 }

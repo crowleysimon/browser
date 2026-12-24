@@ -1,5 +1,6 @@
 package com.crowleysimon.browser.web
 
+import com.crowleysimon.browser.reader.ReaderDocument
 import java.io.ByteArrayInputStream
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -26,6 +27,9 @@ class BrowserWebViewClient(
             return true
         }
         if (UrlRules.requiresHttpsRefusal(url)) {
+            // Track the attempted main-frame destination even though this refusal
+            // prevents onPageStarted. Subframes must not take over page identity.
+            if (request.isForMainFrame) events.onNavigationRequested(url)
             events.onHttpRefused(url)
             return true
         }
@@ -33,6 +37,16 @@ class BrowserWebViewClient(
     }
 
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+        val pageUrl = view?.url.orEmpty()
+        val resourceUrl = request?.url?.toString().orEmpty()
+        // Reader has no scripts, forms or subresources, but enforce that independently
+        // of CSP: only the synthetic document itself may be loaded from its origin.
+        if (ReaderDocument.isReaderDocumentUrl(pageUrl) &&
+            request?.isForMainFrame != true &&
+            !ReaderDocument.isReaderDocumentUrl(resourceUrl)
+        ) {
+            return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
+        }
         if (!blockingEnabled()) return null
         val host = request?.url?.host?.lowercase() ?: return null
         if (host.isEmpty()) return null
@@ -103,7 +117,27 @@ class BrowserWebViewClient(
         events.onSslError(error?.url?.takeIf { it.isNotEmpty() } ?: view?.url ?: "")
     }
 
+    override fun onPageStarted(
+        view: WebView?,
+        url: String?,
+        favicon: android.graphics.Bitmap?,
+    ) {
+        if (url == null) return
+        // Reader is an app-generated document, not a navigation to its private origin.
+        // Keep JavaScript disabled on every lifecycle callback for that exact origin.
+        if (ReaderDocument.isReaderDocumentUrl(url)) {
+            view?.settings?.javaScriptEnabled = false
+            return
+        }
+        // A normal source-page navigation must never inherit Reader's disabled JavaScript.
+        view?.settings?.javaScriptEnabled = true
+        events.onNavigationStarted()
+    }
+
     override fun onPageFinished(view: WebView?, url: String?) {
+        if (url != null && ReaderDocument.isReaderDocumentUrl(url)) {
+            view?.settings?.javaScriptEnabled = false
+        }
         events.onPageFinished(url ?: return)
     }
 }

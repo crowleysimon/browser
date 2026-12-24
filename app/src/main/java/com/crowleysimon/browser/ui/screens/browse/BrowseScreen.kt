@@ -2,6 +2,7 @@ package com.crowleysimon.browser.ui.screens.browse
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -46,6 +47,7 @@ import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.CrossAppIntents
 import com.crowleysimon.browser.web.FeedDiscovery
 import com.crowleysimon.browser.web.LinkMode
+import com.crowleysimon.browser.web.PageZoom
 import com.crowleysimon.browser.web.UrlRules
 import com.crowleysimon.browser.web.WebViewFactory
 import com.crowleysimon.browser.web.scrollPage
@@ -67,7 +69,10 @@ fun BrowseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val webView = remember { WebViewFactory.create(context, viewModel, viewModel.blocklistState) }
-    var readerBusy by remember { mutableStateOf(false) }
+    val pageZoomApplier = remember(webView) { PageZoomApplier(webView::zoomBy) }
+    var lastZoomPageToken by remember(webView) { mutableStateOf(state.pageFinishedToken) }
+    val readerBusy = remember { mutableStateOf(false) }
+    val onReaderTransition: () -> Unit = { readerBusy.value = false }
     val readerEvaluateJs = remember {
         val readability = context.assets.open(com.crowleysimon.browser.reader.ReaderEngine.READABILITY_ASSET)
             .bufferedReader().use { it.readText() }
@@ -76,22 +81,42 @@ fun BrowseScreen(
         com.crowleysimon.browser.reader.ReaderEngine.buildEvaluateJs(readability, extract)
     }
 
+    val entryToken = navigator.topEntryToken
+    LaunchedEffect(state.activeTabId, state.url, state.readerGeneration, state.mode, entryToken) {
+        onReaderTransition()
+        if (state.mode == BrowseMode.WEB) webView.settings.javaScriptEnabled = true
+    }
+    DisposableEffect(viewModel, onReaderTransition) {
+        viewModel.setReaderTransitionListener(onReaderTransition)
+        onDispose { viewModel.setReaderTransitionListener {} }
+    }
+
     // Reader toggle shared by the `*` override and the hint bar (busy-guarded).
     val toggleReader: () -> Unit = {
         when (state.mode) {
             com.crowleysimon.browser.ui.screens.browse.BrowseMode.WEB -> {
-                if (!readerBusy) {
-                    readerBusy = true
-                    webView.evaluateJavascript(readerEvaluateJs) { result ->
-                        viewModel.onArticleExtracted(
-                            com.crowleysimon.browser.reader.ReaderEngine.unwrapEvaluateResult(result),
-                        )
-                        readerBusy = false
+                if (!readerBusy.value) {
+                    val request = viewModel.beginReaderRequest(entryToken)
+                    if (request != null) {
+                        readerBusy.value = true
+                        webView.evaluateJavascript(readerEvaluateJs) { result ->
+                            viewModel.onArticleExtracted(
+                                ReaderResult(
+                                    com.crowleysimon.browser.reader.ReaderEngine.unwrapEvaluateResult(result),
+                                    request,
+                                ),
+                            )
+                            // A rejected result still completes this composition's callback.
+                            readerBusy.value = false
+                        }
                     }
                 }
             }
 
-            com.crowleysimon.browser.ui.screens.browse.BrowseMode.READER -> viewModel.exitReader()
+            BrowseMode.READER -> {
+                viewModel.exitReader()
+                readerBusy.value = false
+            }
         }
     }
 
@@ -184,7 +209,6 @@ fun BrowseScreen(
         navigator.push(Screen.PageMore)
     }
 
-    val entryToken = navigator.topEntryToken
     LaunchedEffect(entryToken, initialUrl, autoReader) {
         viewModel.start(initialUrl, autoReader = autoReader, entryToken = entryToken)
         // Restore the session's current page (returning from Address over an
@@ -206,14 +230,37 @@ fun BrowseScreen(
     LaunchedEffect(state.zoom) {
         webView.settings.textZoom = state.zoom
     }
+    LaunchedEffect(state.pageZoom, state.pageFinishedToken) {
+        if (state.pageFinishedToken != lastZoomPageToken) {
+            lastZoomPageToken = state.pageFinishedToken
+            // WebView page zoom resets on a new document; reapply the stored
+            // target from the default baseline once the page has loaded.
+            pageZoomApplier.reapply(state.pageZoom)
+        } else {
+            pageZoomApplier.apply(state.pageZoom)
+        }
+    }
+    LaunchedEffect(state.night) {
+        webView.setBackgroundColor(
+            if (state.night) WebViewFactory.DARK_BACKGROUND else WebViewFactory.LIGHT_BACKGROUND,
+        )
+    }
     LaunchedEffect(state.mode, state.readerArticle, state.night) {
         val article = state.readerArticle
         if (state.mode == com.crowleysimon.browser.ui.screens.browse.BrowseMode.READER && article != null) {
             val html = com.crowleysimon.browser.reader.ReaderTemplate.render(
                 article = article,
                 dark = state.night,
+                sourceUrl = state.url,
             )
-            webView.loadDataWithBaseURL(state.url, html, "text/html", "utf-8", state.url)
+            webView.settings.javaScriptEnabled = false
+            webView.loadDataWithBaseURL(
+                com.crowleysimon.browser.reader.ReaderDocument.BASE_URL,
+                html,
+                "text/html",
+                "utf-8",
+                null,
+            )
         }
     }
     LaunchedEffect(state.reloadToken) {
@@ -423,6 +470,9 @@ fun BrowseScreen(
     }
     DisposableEffect(Unit) {
         onDispose {
+            readerBusy.value = false
+            viewModel.onWebViewDisposed()
+            webView.settings.javaScriptEnabled = true
             saveCurrentTabState()
             webView.destroy()
         }
@@ -470,29 +520,48 @@ fun BrowseContent(
     onOpenTabs: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var headerVisible by remember { mutableStateOf(true) }
+    val headerVisible = remember { mutableStateOf(true) }
+    val chrome = remember(webView) {
+        HeaderScrollController(
+            onApply = { headerVisible.value = it },
+            scheduleSettle = { runnable, delay ->
+                webView.removeCallbacks(runnable)
+                webView.postDelayed(runnable, delay)
+            },
+            cancelSettle = { runnable -> webView.removeCallbacks(runnable) },
+        )
+    }
 
     // Every new destination, status message, mode change or error brings the
     // strip back, even if the previous page left it hidden.
-    LaunchedEffect(state.url) { headerVisible = true }
-    LaunchedEffect(state.status) { if (state.status != null) headerVisible = true }
-    LaunchedEffect(state.mode) { headerVisible = true }
-    LaunchedEffect(state.error) { if (state.error != null) headerVisible = true }
+    LaunchedEffect(state.url) { chrome.show() }
+    LaunchedEffect(state.status) { if (state.status != null) chrome.show() }
+    LaunchedEffect(state.mode) { chrome.show() }
+    LaunchedEffect(state.error) { if (state.error != null) chrome.show() }
     LaunchedEffect(state.linkMode, state.selectedLink) {
-        if (state.linkMode) headerVisible = true
+        if (state.linkMode) chrome.show()
     }
 
     // The strip is in the column above the page and auto-hides on scroll down,
-    // giving its height back to the WebView instead of uncovering it.
+    // giving its height back to the WebView instead of uncovering it. Touch
+    // scrolls are held until the gesture settles because resizing the WebView
+    // mid-drag cancels Chromium's scroll gesture (see HeaderScrollController).
     DisposableEffect(webView) {
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            when {
-                scrollY == 0 -> headerVisible = true
-                scrollY > oldScrollY -> headerVisible = false
-                scrollY < oldScrollY -> headerVisible = true
-            }
+            chrome.onScroll(scrollY, oldScrollY)
         }
-        onDispose { webView.setOnScrollChangeListener(null) }
+        webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> chrome.onTouchStart()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> chrome.onTouchEnd()
+            }
+            false
+        }
+        onDispose {
+            webView.setOnScrollChangeListener(null)
+            webView.setOnTouchListener(null)
+            chrome.dispose()
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -500,7 +569,7 @@ fun BrowseContent(
         // page starts below its bottom edge, so the page's first element is
         // never clipped underneath it.
         StatusHeader(
-            visible = headerVisible,
+            visible = headerVisible.value,
             state = state,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -542,8 +611,8 @@ fun BrowseContent(
         // Reload and Tabs. Address is named because it is the only visible
         // route to a new URL for a keypad user who does not guess OK or Call;
         // text zoom moved to Settings as the less central action. Link mode
-        // swaps in the link keys so the digits, OK and 0 (new tab) are
-        // explained in place.
+        // swaps in the link keys so OK and 0 (new tab) are explained in
+        // place; the on-page strip names the digits.
         // When the error pane replaces the page, the bar follows the pane: OK
         // edits a refused address or retries a failure, and none of the page
         // actions are advertised because there is no visible page to act on.
@@ -558,7 +627,6 @@ fun BrowseContent(
                 )
 
                 state.linkMode -> listOf(
-                    Hint(key = "1-9", label = openLabel),
                     Hint(key = "OK", label = openLabel, onClick = onOpenSelectedLink),
                     Hint(key = "0", label = newTabLabel, onClick = onOpenSelectedLinkInNewTab),
                     Hint(key = "5", label = closeLabel, onClick = onExitLinks),
@@ -676,6 +744,7 @@ private fun StatusStrip(state: BrowseState) {
                     "new_tab" -> stringResource(R.string.browse_opened_in_new_tab)
                     "no_feed_app" -> stringResource(R.string.browse_no_feed_app)
                     "no_links" -> stringResource(R.string.browse_links_empty)
+                    "storage_error" -> stringResource(R.string.browse_save_failed)
                     else -> stringResource(R.string.browse_saved)
                 },
             )
@@ -742,5 +811,26 @@ private fun ErrorPane(
                 Text(stringResource(R.string.browse_error_retry_action))
             }
         }
+    }
+}
+
+/**
+ * Applies page zoom as relative factors from the last percentage applied to a
+ * WebView, so a fresh WebView can jump straight to a stored non-default zoom.
+ */
+internal class PageZoomApplier(
+    private val zoomBy: (Float) -> Unit,
+) {
+    private var appliedPercent = 100
+
+    fun apply(targetPercent: Int) {
+        if (targetPercent == appliedPercent) return
+        zoomBy(PageZoom.factor(appliedPercent, targetPercent))
+        appliedPercent = targetPercent
+    }
+
+    fun reapply(targetPercent: Int) {
+        appliedPercent = 100
+        apply(targetPercent)
     }
 }

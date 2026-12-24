@@ -41,7 +41,7 @@ interface BookmarkDao {
     @Upsert
     suspend fun upsert(entity: BookmarkEntity)
 
-    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC, id ASC LIMIT 2000")
     fun observeAll(): Flow<List<BookmarkEntity>>
 
     @Query(

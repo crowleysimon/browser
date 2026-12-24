@@ -1,5 +1,6 @@
 package com.crowleysimon.browser
 
+import android.graphics.Color
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
@@ -143,6 +144,20 @@ class BrowseLiveFlowTest : FlowTestBase() {
 
         awaitEvaluatedJs(webView, PageCss.injectJs(""))
         assertEquals(false, storeNight())
+    }
+
+    @Test
+    fun nightModeDarkensTheCanvasBehindThePageAndLeavingNightRestoresIt() {
+        val webView = openPage()
+        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
+
+        key(KeyEvent.KEYCODE_POUND)
+        awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
+        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == 0xFF101418.toInt() }
+
+        key(KeyEvent.KEYCODE_POUND)
+        awaitEvaluatedJs(webView, PageCss.injectJs(""))
+        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
     }
 
     @Test

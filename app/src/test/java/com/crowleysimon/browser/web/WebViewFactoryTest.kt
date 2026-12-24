@@ -1,9 +1,12 @@
 package com.crowleysimon.browser.web
 
+import android.graphics.Color
+import android.view.ContextThemeWrapper
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crowleysimon.browser.R
 import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.net.HttpDefaults
 import org.junit.Assert.assertEquals
@@ -12,6 +15,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -28,7 +32,9 @@ import org.robolectric.annotation.Config
 class WebViewFactoryTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    private fun create(): WebView = WebViewFactory.create(
+    private fun create(
+        context: android.content.Context = this.context,
+    ): WebView = WebViewFactory.create(
         context = context,
         events = FakeEvents(),
         blocklistState = BlocklistState(),
@@ -94,5 +100,37 @@ class WebViewFactoryTest {
         assertFalse(settings.allowFileAccess)
         assertFalse(settings.allowContentAccess)
         assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW, settings.mixedContentMode)
+    }
+
+    private fun assertThemeIsLight(context: android.content.Context) {
+        val attrs = context.theme.obtainStyledAttributes(intArrayOf(android.R.attr.isLightTheme))
+        val isLight = try {
+            attrs.getBoolean(0, false)
+        } finally {
+            attrs.recycle()
+        }
+
+        assertTrue(
+            "a dark app theme makes WebView advertise prefers-color-scheme: dark, " +
+                "so sites pick dark styles even when Night mode is off",
+            isLight,
+        )
+    }
+
+    @Test
+    fun webView_requestsLightColorSchemeUntilNightModeOverridesIt() {
+        val themed = ContextThemeWrapper(context, R.style.Theme_Browser)
+
+        assertThemeIsLight(create(themed).context)
+    }
+
+    @Test
+    fun webView_canvasStartsWhiteForPagesWithoutTheirOwnBackground() {
+        assertEquals(
+            "pages that rely on the browser's default canvas need a light background; " +
+                "a dark canvas renders default black text unreadable",
+            Color.WHITE,
+            shadowOf(create()).backgroundColor,
+        )
     }
 }
