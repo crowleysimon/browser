@@ -487,6 +487,54 @@ class BrowseViewModelTest {
     }
 
     @Test
+    fun refusedMainFrameDestinationInvalidatesAWithoutMovingTheDisplayedUrl() {
+        val viewModel = vm()
+        val source = "https://one.example/article"
+        val refused = "http://insecure.example/destination"
+        viewModel.start(source, entryToken = 7)
+        val request = viewModel.beginReaderRequest(7)!!
+        val client = BrowserWebViewClient({ emptySet() }, { false }, viewModel)
+
+        assertTrue(client.shouldOverrideUrlLoading(
+            WebView(ApplicationProvider.getApplicationContext()),
+            com.crowleysimon.browser.testing.TestRequest(refused),
+        ))
+        // No onPageStarted: the attempted destination itself must supersede A.
+        assertEquals(source, viewModel.state.value.url)
+        assertEquals(refused, viewModel.state.value.refusedUrl)
+        assertTrue(viewModel.isStale(request))
+        assertFalse(viewModel.onArticleExtracted(ReaderResult(
+            """{"title":"A","content":"<p>article</p>","textContent":"${"x".repeat(200)}"}""",
+            request,
+        )))
+        assertEquals(BrowseMode.WEB, viewModel.state.value.mode)
+        assertEquals(null, viewModel.state.value.readerArticle)
+    }
+
+    @Test
+    fun refusedSubframeDoesNotRetargetThePendingExtraction() {
+        val viewModel = vm()
+        val source = "https://one.example/article"
+        viewModel.start(source, entryToken = 7)
+        val request = viewModel.beginReaderRequest(7)!!
+        val client = BrowserWebViewClient({ emptySet() }, { false }, viewModel)
+
+        client.shouldOverrideUrlLoading(
+            WebView(ApplicationProvider.getApplicationContext()),
+            com.crowleysimon.browser.testing.TestRequest(
+                "http://insecure.example/frame",
+                mainFrame = false,
+            ),
+        )
+
+        assertFalse(viewModel.isStale(request))
+        assertTrue(viewModel.onArticleExtracted(ReaderResult(
+            """{"title":"A","content":"<p>article</p>","textContent":"${"x".repeat(200)}"}""",
+            request,
+        )))
+    }
+
+    @Test
     fun failedZoomAndNightWritesAreObservableRetryableAndDoNotLoseOptimisticState() = runTest {
         val faults = FailingSettingsDataStore()
         faults.failReads = true

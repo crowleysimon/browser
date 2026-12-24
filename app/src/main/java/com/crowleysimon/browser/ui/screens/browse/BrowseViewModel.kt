@@ -116,7 +116,7 @@ class BrowseViewModel @Inject constructor(
     private var nextReaderRequest = 0L
     private var activeReaderRequest: ReaderRequest? = null
     private var startedEntryToken = NO_ENTRY_TOKEN
-    /** The navigating document, independently of a possibly unrelated error's display URL. */
+    /** The navigating or attempted document, independently of the displayed or error URL. */
     private var readerNavigationUrl = ""
 
     init {
@@ -177,6 +177,10 @@ class BrowseViewModel @Inject constructor(
     fun onWebViewDisposed() = invalidateReader()
 
     override fun onNavigationStarted() = invalidateReader()
+
+    override fun onNavigationRequested(url: String) {
+        if (url.isNotEmpty()) readerNavigationUrl = url
+    }
 
     /**
      * Called by the screen on entry: adopts the URL it is given for a new

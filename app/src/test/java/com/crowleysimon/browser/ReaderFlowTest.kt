@@ -7,10 +7,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.FlowTestBase
@@ -312,6 +314,34 @@ class ReaderFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_STAR)
         awaitLastLoadedUrl(webView, page)
         assertTrue(webView.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun refusedNewDestinationRejectsAnOldViewsExtractionBeforeAndAfterATabSwitch() {
+        val oldWebView = openPage()
+        val callback = starRunsExtraction(oldWebView)
+        val refused = "http://insecure.example/destination"
+
+        pageEvent(oldWebView) {
+            assertTrue(it.webViewClient.shouldOverrideUrlLoading(it, TestRequest(refused)))
+            // Deliberately no onPageStarted: this is the signposted-link race.
+        }
+        assertTop(Screen.Browse(page))
+        deliver(callback, JSONObject.quote(articleJson))
+        assertNull(shadowOf(oldWebView).lastLoadDataWithBaseURL)
+
+        key(KeyEvent.KEYCODE_9)
+        awaitText(str(R.string.address_hint))
+        composeRule.onNode(hasSetTextAction()).performTextInput("two.example")
+        composeRule.waitForIdle()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTop(Screen.Browse("https://two.example"))
+        val currentWebView = composeRule.activity.liveWebView()
+
+        deliver(callback, JSONObject.quote(articleJson))
+        assertNull(shadowOf(oldWebView).lastLoadDataWithBaseURL)
+        assertNull(shadowOf(currentWebView).lastLoadDataWithBaseURL)
+        assertNull(runBlocking { database.historyDao().all().first().firstOrNull { it.url == refused } })
     }
 
     @Test

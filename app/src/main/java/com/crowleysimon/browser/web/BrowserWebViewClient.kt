@@ -27,6 +27,9 @@ class BrowserWebViewClient(
             return true
         }
         if (UrlRules.requiresHttpsRefusal(url)) {
+            // Track the attempted main-frame destination even though this refusal
+            // prevents onPageStarted. Subframes must not take over page identity.
+            if (request.isForMainFrame) events.onNavigationRequested(url)
             events.onHttpRefused(url)
             return true
         }
