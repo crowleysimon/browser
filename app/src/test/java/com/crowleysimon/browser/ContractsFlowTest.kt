@@ -86,6 +86,7 @@ class ContractsFlowTest : FlowTestBase() {
     private fun openPage(): WebView {
         history(page, "Alpha", 1_000L)
         awaitHome()
+        awaitText("1 Alpha")
         intoList()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
@@ -274,6 +275,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_1)
         awaitText(str(R.string.bookmarks_title))
+        awaitText("1 Saved page")
         composeRule.assertHintBarPinned(str(R.string.delete_confirm_button)) // Bookmarks
 
         key(KeyEvent.KEYCODE_BACK)
@@ -292,6 +294,7 @@ class ContractsFlowTest : FlowTestBase() {
         awaitMore()
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
+        awaitText("1 Alpha")
 
         intoList()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -311,6 +314,7 @@ class ContractsFlowTest : FlowTestBase() {
             history("https://h$index.example/", "Page $index", (index + 1) * 1_000L)
         }
         awaitHome()
+        awaitText("1 Page 10")
         intoList()
 
         repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
