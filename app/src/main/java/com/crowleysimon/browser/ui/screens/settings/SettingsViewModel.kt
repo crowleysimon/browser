@@ -71,7 +71,18 @@ class SettingsViewModel @Inject constructor(
             available && hasOverride
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private var observedStoreGeneration = 0L
+
     init {
+        viewModelScope.launch {
+            settings.writeOutcome.collect { write ->
+                // Delayed flow delivery and other producers must not hand an older result back to UI.
+                if (write.generation >= observedStoreGeneration) {
+                    observedStoreGeneration = write.generation
+                    _state.update { it.copy(storageFailed = write.outcome == com.crowleysimon.browser.data.PersistenceOutcome.FAILED) }
+                }
+            }
+        }
         viewModelScope.launch {
             settings.searchEngine.collect { engine ->
                 replaceValue(SettingsKind.SEARCH_ENGINE, SettingsValue.Engine(engine))

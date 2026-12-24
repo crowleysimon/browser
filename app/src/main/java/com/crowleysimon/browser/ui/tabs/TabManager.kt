@@ -195,7 +195,19 @@ class TabManager private constructor(
             if (index < 0) return
             val copy = Bundle(webViewState)
             val bytes = copy.deepSize()
-            if (bytes > MAX_SNAPSHOT_BYTES) return
+            if (bytes > MAX_SNAPSHOT_BYTES) {
+                // A rejected fresh snapshot is not evidence that an older page is restorable.
+                // Drop its accounting and contents so the tab reloads its current URL instead.
+                snapshotBytes.remove(tabId)
+                lastSnapshotUse.remove(tabId)
+                if (current.tabs[index].webViewState != null) {
+                    val nextTabs = current.tabs.toMutableList().apply {
+                        set(index, get(index).copy(webViewState = null))
+                    }
+                    _state.value = current.copy(tabs = nextTabs)
+                }
+                return
+            }
             snapshotBytes[tabId] = bytes
             lastSnapshotUse[tabId] = ++useSequence
             val nextTabs = current.tabs.toMutableList().apply {

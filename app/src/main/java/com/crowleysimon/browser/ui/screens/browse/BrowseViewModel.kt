@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.data.BookmarkSource
 import com.crowleysimon.browser.data.HistorySource
+import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.ui.tabs.BrowserTab
 import com.crowleysimon.browser.ui.tabs.TabManager
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class BrowseMode { WEB, READER }
 
@@ -114,6 +116,8 @@ class BrowseViewModel @Inject constructor(
     private var nextReaderRequest = 0L
     private var activeReaderRequest: ReaderRequest? = null
     private var startedEntryToken = NO_ENTRY_TOKEN
+    /** The navigating document, independently of a possibly unrelated error's display URL. */
+    private var readerNavigationUrl = ""
 
     init {
         viewModelScope.launch {
@@ -202,6 +206,7 @@ class BrowseViewModel @Inject constructor(
         invalidateReader()
         startedEntryToken = entryToken ?: NO_ENTRY_TOKEN
         val tab = tabManager.ensureActiveTab(initialUrl)
+        readerNavigationUrl = tab.url
         val tabsState = tabManager.state.value
         // Every field below belongs to the page that produced it. Every load --
         // including reopening the same URL -- starts a fresh page, so none of it
@@ -244,6 +249,7 @@ class BrowseViewModel @Inject constructor(
     /** Cycles to the previous/next tab when multiple tabs are open. */
     fun cycleTab(delta: Int): BrowserTab? {
         val target = tabManager.cycleTab(delta) ?: return null
+        readerNavigationUrl = target.url
         invalidateReader()
         val tabsState = tabManager.state.value
         loadFailed = false
@@ -309,7 +315,18 @@ class BrowseViewModel @Inject constructor(
         // A page navigation (for example a touch on a numbered link) replaces
         // the document the overlay was drawn on; stale numbers must not stay.
         if (_state.value.linkMode) exitLinkMode()
+        if (ReaderDocument.isReaderDocumentUrl(url)) {
+            if (_state.value.mode == BrowseMode.READER) {
+                _state.value = _state.value.copy(
+                    progress = 100,
+                    status = null,
+                    pageFinishedToken = _state.value.pageFinishedToken + 1,
+                )
+            }
+            return
+        }
         val previousUrl = _state.value.url
+        readerNavigationUrl = url
         val leavingReaderForNewPage =
             _state.value.mode == BrowseMode.READER &&
                 url.isNotEmpty() &&
@@ -390,7 +407,22 @@ class BrowseViewModel @Inject constructor(
     // WebView). StatusStrip renders the refused/failing destination while an
     // error shows, so a late title/blocked callback cannot resurrect the old
     // page there either.
+    /** Canonical HTTP(S) document equality, never scheme or string-prefix aliases. */
+    private fun sameDocument(first: String, second: String): Boolean {
+        val a = first.toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build() ?: return false
+        val b = second.toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build() ?: return false
+        return a == b
+    }
+
+    private fun failureTouchesReader(url: String): Boolean {
+        // A legacy callback without a URL still describes the current main-frame load.
+        if (url.isEmpty()) return true
+        return listOfNotNull(activeReaderRequest?.url, readerNavigationUrl)
+            .any { candidate -> sameDocument(url, candidate) }
+    }
+
     override fun onHttpRefused(url: String) {
+        if (failureTouchesReader(url)) invalidateReader()
         loadFailed = true
         retractRecordedVisit(url)
         _state.value = _state.value.copy(
@@ -404,6 +436,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     override fun onLoadError(url: String, description: String) {
+        if (failureTouchesReader(url)) invalidateReader()
         loadFailed = true
         _state.value = _state.value.copy(
             url = url.ifEmpty { _state.value.url },
@@ -416,6 +449,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     override fun onSslError(url: String) {
+        if (failureTouchesReader(url)) invalidateReader()
         loadFailed = true
         // The certificate was rejected, so the page cannot load: the visit its
         // finish may have written before this callback arrived must go. Only
@@ -459,12 +493,28 @@ class BrowseViewModel @Inject constructor(
         _state.value = _state.value.copy(error = null, refusedUrl = null)
     }
 
+    private var settingsWriteGeneration = 0L
+
+    private fun settingsWrite(block: suspend () -> com.crowleysimon.browser.data.PersistenceOutcome) {
+        val generation = ++settingsWriteGeneration
+        _state.value = _state.value.copy(status = _state.value.status?.takeUnless { it == "storage_error" })
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val outcome = block()
+            // The older write still runs, but cannot publish failure over a newer user's action.
+            if (generation == settingsWriteGeneration &&
+                outcome == com.crowleysimon.browser.data.PersistenceOutcome.FAILED
+            ) {
+                _state.value = _state.value.copy(status = "storage_error")
+            }
+        }
+    }
+
     fun adjustZoom(delta: Int) {
         val current = _state.value
         val nextText = (current.zoom + delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
         val nextPage = (current.pageZoom + delta / 2).coerceIn(MIN_ZOOM, MAX_ZOOM)
         _state.value = current.copy(zoom = nextText, pageZoom = nextPage)
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        settingsWrite {
             settings.setZoomPercents(
                 nextText,
                 nextPage,
@@ -474,10 +524,11 @@ class BrowseViewModel @Inject constructor(
         }
     }
 
-    /** Toggles night mode via the settings store (state updates via collector). */
+    /** Applies the requested value before persistence and preserves it with an observable failure. */
     fun toggleNight() {
-        val next = !_state.value.night
-        viewModelScope.launch { settings.setNightMode(next) }
+        val expected = _state.value.night
+        _state.value = _state.value.copy(night = !expected)
+        settingsWrite { settings.setNightMode(!expected, expected = expected) }
     }
 
     fun saveBookmark() {
@@ -496,7 +547,7 @@ class BrowseViewModel @Inject constructor(
         val current = _state.value
         val active = activeReaderRequest
         return active == null || request != active ||
-            request.url != current.url ||
+            request.url != readerNavigationUrl ||
             request.loadGeneration != current.readerGeneration ||
             request.entryToken != startedEntryToken ||
             current.mode != BrowseMode.WEB

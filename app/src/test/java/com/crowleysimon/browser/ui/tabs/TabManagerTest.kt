@@ -206,18 +206,24 @@ class TabManagerTest {
     }
 
     @Test
-    fun oversizedAndNestedSnapshot_isRejectedWithoutReplacingLastGoodState() {
-        val manager = TabManager(maxTabs = 1, maxSnapshots = 1)
-        val tab = manager.openTab("https://one.example")
-        val good = Bundle().apply { putString("url", "https://one.example") }
-        manager.saveWebViewState(tab.id, good)
-        val nested = Bundle().apply {
-            putBundle("history", Bundle().apply { putByteArray("payload", ByteArray(MAX_SNAPSHOT_BYTES)) })
-        }
-        assertTrue(nested.deepSize() > MAX_SNAPSHOT_BYTES)
-        val retained = manager.getWebViewState(tab.id)
-        manager.saveWebViewState(tab.id, nested)
-        assertTrue("an oversized snapshot must not replace retained state", retained === manager.getWebViewState(tab.id))
+    fun oversizedFreshSnapshot_clearsThePreviousPageAndItsAccounting() {
+        val manager = TabManager(maxTabs = 2, maxSnapshots = 1)
+        val tab = manager.openTab("https://old.example")
+        manager.saveWebViewState(tab.id, Bundle().apply { putString("url", "https://old.example") })
+        assertTrue(manager.getWebViewState(tab.id) != null)
+        manager.updateActiveTab(url = "https://fresh.example")
+        val second = manager.openTab("https://other.example")
+        val oversized = Bundle().apply { putByteArray("history", ByteArray(MAX_SNAPSHOT_BYTES)) }
+        assertTrue(oversized.deepSize() > MAX_SNAPSHOT_BYTES)
+
+        manager.saveWebViewState(tab.id, oversized)
+
+        assertNull("a rejected save must not restore an older page", manager.getWebViewState(tab.id))
+        assertEquals("https://fresh.example", manager.state.value.tabs.single { it.id == tab.id }.url)
+        manager.saveWebViewState(second.id, oversized)
+        manager.saveWebViewState(tab.id, Bundle().apply { putString("url", "https://fresh.example") })
+        assertEquals("https://fresh.example", manager.getWebViewState(tab.id)?.getString("url"))
+        assertTrue(manager.state.value.tabs.mapNotNull { it.webViewState }.sumOf { it.deepSize() } <= MAX_TOTAL_SNAPSHOT_BYTES)
     }
 
     @Test

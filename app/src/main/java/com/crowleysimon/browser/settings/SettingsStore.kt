@@ -29,14 +29,37 @@ class SettingsStore(
     private val familyPreferences: Flow<FamilyPreferences?> = flowOf(null),
 ) {
     private val writes = Mutex()
-    private val _writeOutcome = MutableStateFlow(PersistenceOutcome.SAVED)
-    /** FAILED means the displayed value may not be durable; it never causes an automatic retry loop. */
-    val writeOutcome: Flow<PersistenceOutcome> = _writeOutcome
+    data class WriteOutcome(
+        val generation: Long,
+        val outcome: PersistenceOutcome,
+    )
 
-    private val data: Flow<Preferences> = prefs.data.catch { failure ->
-        if (failure is kotlinx.coroutines.CancellationException) throw failure
-        emit(emptyPreferences())
+    private var latestWriteRequest = 0L
+    private val _writeOutcome = MutableStateFlow(WriteOutcome(0L, PersistenceOutcome.SAVED))
+    /** Versioned latest-request outcome; a pending request does not automatically retry an old failure. */
+    val writeOutcome: Flow<WriteOutcome> = _writeOutcome
+
+    private fun beginOutcome(): Long = synchronized(_writeOutcome) {
+        latestWriteRequest = if (latestWriteRequest == Long.MAX_VALUE) 1L else latestWriteRequest + 1L
+        latestWriteRequest.also { generation ->
+            _writeOutcome.value = WriteOutcome(generation, PersistenceOutcome.SAVED)
+        }
     }
+
+    private fun publishOutcome(generation: Long, outcome: PersistenceOutcome) {
+        synchronized(_writeOutcome) {
+            if (generation == latestWriteRequest) _writeOutcome.value = WriteOutcome(generation, outcome)
+        }
+    }
+
+    private val optimisticRevision = MutableStateFlow(0L)
+    private val data: Flow<Preferences> = combine(
+        prefs.data.catch { failure ->
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            emit(emptyPreferences())
+        },
+        optimisticRevision,
+    ) { preferences, _ -> preferences }
 
     @Volatile private var currentEngine = SearchEngine.DUCKDUCKGO
     @Volatile private var currentTextZoom = DEFAULT_TEXT_ZOOM
@@ -46,6 +69,7 @@ class SettingsStore(
     @Volatile private var currentHintStyle: HintBarStyle? = null
     private val nonDurableSettings = mutableSetOf<String>()
     private val optimisticSettings = mutableSetOf<String>()
+    private val latestSettingWrite = mutableMapOf<String, Long>()
 
     /** A failed durable write, or a late older emission, must not replace the displayed value. */
     private fun <T> cachedValue(key: String, stored: T, current: () -> T, receive: (T) -> Unit): T =
@@ -99,22 +123,42 @@ class SettingsStore(
         current: () -> T,
         optimistic: () -> Unit,
         edit: (MutablePreferences) -> Unit,
-    ): PersistenceOutcome = writes.withLock {
-        if (current() != expected) return@withLock PersistenceOutcome.FAILED
-        // Suppress stale DataStore emissions from the optimistic update until its durability
-        // is known, not only after the disk write has already failed.
-        synchronized(nonDurableSettings) {
-            keys.forEach(nonDurableSettings::add)
-            keys.forEach(optimisticSettings::add)
-            optimistic()
+    ): PersistenceOutcome {
+        val generation = beginOutcome()
+        // Accept the user's intent before waiting for an older disk operation. Otherwise a
+        // suspended write prevents a newer adjustment from even updating the visible value.
+        val accepted = synchronized(nonDurableSettings) {
+            if (current() != expected) {
+                false
+            } else {
+                // Suppress stale DataStore emissions until durability is known. Per-key
+                // generations stop an older completion from clearing a newer write's guard.
+                keys.forEach { key ->
+                    nonDurableSettings.add(key)
+                    optimisticSettings.add(key)
+                    latestSettingWrite[key] = generation
+                }
+                optimistic()
+                // A cold flow sees current(), but an existing Settings collector also needs
+                // an emission while this write is waiting behind older disk work.
+                optimisticRevision.value = if (optimisticRevision.value == Long.MAX_VALUE) 0L else optimisticRevision.value + 1L
+                true
+            }
         }
-        val outcome = persistenceWrite { prefs.edit(edit) }
-        synchronized(nonDurableSettings) {
-            if (outcome == PersistenceOutcome.SAVED) keys.forEach(nonDurableSettings::remove)
-            else keys.forEach(nonDurableSettings::add)
+        if (!accepted) return PersistenceOutcome.FAILED.also { publishOutcome(generation, it) }
+        return writes.withLock {
+            // Only the DataStore operations are serialized; paired zoom still writes in one edit.
+            val outcome = persistenceWrite { prefs.edit(edit) }
+            synchronized(nonDurableSettings) {
+                keys.forEach { key ->
+                    if (latestSettingWrite[key] == generation && outcome == PersistenceOutcome.SAVED) {
+                        nonDurableSettings.remove(key)
+                    }
+                }
+            }
+            publishOutcome(generation, outcome)
+            outcome
         }
-        _writeOutcome.value = outcome
-        outcome
     }
 
     suspend fun setSearchEngine(engine: SearchEngine): PersistenceOutcome =
@@ -164,8 +208,14 @@ class SettingsStore(
             if (style == null) prefs.remove(HINT_BAR_STYLE_KEY) else prefs[HINT_BAR_STYLE_KEY] = style.name
         }
 
-    suspend fun setBlocklistUpdatedAt(millis: Long): PersistenceOutcome =
-        persistenceWrite { prefs.edit { it[BLOCKLIST_UPDATED_KEY] = millis } }.also { _writeOutcome.value = it }
+    suspend fun setBlocklistUpdatedAt(millis: Long): PersistenceOutcome {
+        val generation = beginOutcome()
+        return writes.withLock {
+            persistenceWrite { prefs.edit { it[BLOCKLIST_UPDATED_KEY] = millis } }.also { outcome ->
+                publishOutcome(generation, outcome)
+            }
+        }
+    }
 
     suspend fun clearAppearanceOverrides(): PersistenceOutcome = setHintBarStyle(null)
 

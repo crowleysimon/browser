@@ -19,6 +19,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crowleysimon.browser.FailingSettingsDataStore
 import com.crowleysimon.browser.R
 import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.settings.SettingsStore
@@ -351,6 +352,33 @@ class BrowseScreenRenderTest {
 
         compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
         compose.onNodeWithText("Example Domain").assertIsDisplayed()
+    }
+
+    @Test
+    fun browseScreen_failedZoomAndNightWritesAreVisibleAndRecoverable() {
+        val faults = FailingSettingsDataStore()
+        faults.failReads = true
+        settings = SettingsStore(faults)
+        navigator.push(Screen.Browse("https://example.org"))
+        val vm = vm()
+        show(vm = vm)
+
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_1, true) }
+        compose.onNodeWithText(str(R.string.hint_night)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(90, vm.state.value.zoom)
+        assertEquals(95, vm.state.value.pageZoom)
+        assertTrue(vm.state.value.night)
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertIsDisplayed()
+
+        faults.failReads = false
+        faults.failWrites = false
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_3, true) }
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertDoesNotExist()
+        compose.waitForIdle()
+        assertEquals(100, vm.state.value.zoom)
+        assertEquals(100, vm.state.value.pageZoom)
     }
 
     @Test

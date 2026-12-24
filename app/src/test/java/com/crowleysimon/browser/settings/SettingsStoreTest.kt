@@ -8,6 +8,7 @@ import com.crowleysimon.browser.web.SearchEngine
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -155,6 +156,107 @@ class SettingsStoreTest {
         assertEquals(PersistenceOutcome.FAILED, store.setZoomPercents(150, 125, 130, 115))
         assertEquals(140, store.textZoomPercent.first())
         assertEquals(120, store.pageZoomPercent.first())
+    }
+
+    @Test
+    fun newerIntentIsNotBlockedByAnOlderDiskWriteAndKeepsAtomicZoom() = runTest {
+        val firstStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseFirst = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val secondStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val persisted = mutableListOf<Preferences>()
+        var attempts = 0
+        val store = SettingsStore(object : DataStore<Preferences> {
+            override val data: Flow<Preferences> =
+                kotlinx.coroutines.flow.flowOf(androidx.datastore.preferences.core.emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                when (attempts++) {
+                    0 -> {
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                        throw java.io.IOException("older write failed")
+                    }
+                    1 -> secondStarted.complete(Unit)
+                }
+                return transform(androidx.datastore.preferences.core.emptyPreferences()).also(persisted::add)
+            }
+        })
+        val visibleZoom = mutableListOf<Int>()
+        backgroundScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            store.textZoomPercent.collect { visibleZoom += it }
+        }
+        val older = backgroundScope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            store.setTextZoomPercent(110)
+        }
+        firstStarted.await()
+        testScheduler.runCurrent()
+        assertEquals(110, visibleZoom.last())
+
+        val newer = backgroundScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            store.setZoomPercents(120, 105)
+        }
+        // Existing collectors see new intent immediately; its disk edit still remains queued.
+        testScheduler.runCurrent()
+        assertEquals(120, visibleZoom.last())
+        assertEquals(120, store.textZoomPercent.first())
+        assertEquals(105, store.pageZoomPercent.first())
+        assertEquals(SettingsStore.WriteOutcome(2L, PersistenceOutcome.SAVED), store.writeOutcome.first())
+        assertEquals(false, secondStarted.isCompleted)
+        assertEquals(emptyList<Preferences>(), persisted)
+
+        releaseFirst.complete(Unit)
+        assertEquals(PersistenceOutcome.FAILED, older.await())
+        kotlinx.coroutines.withTimeout(5_000) { secondStarted.await() }
+        newer.join()
+        assertEquals(120, store.textZoomPercent.first())
+        assertEquals(105, store.pageZoomPercent.first())
+        assertEquals(120, persisted.single()[SettingsStore.TEXT_ZOOM_KEY])
+        assertEquals(105, persisted.single()[SettingsStore.PAGE_ZOOM_KEY])
+        assertEquals(SettingsStore.WriteOutcome(2L, PersistenceOutcome.SAVED), store.writeOutcome.first())
+    }
+
+    @Test
+    fun versionedWriteOutcomeKeepsLatestSuccessfulAndFailedRequestsObservable() = runTest {
+        var failWrites = false
+        val store = SettingsStore(object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = kotlinx.coroutines.flow.flowOf(androidx.datastore.preferences.core.emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                if (failWrites) throw java.io.IOException("injected latest write failure")
+                return transform(androidx.datastore.preferences.core.emptyPreferences())
+            }
+        })
+        assertEquals(PersistenceOutcome.FAILED, store.setTextZoomPercent(110, expected = 101))
+        val failed = store.writeOutcome.first()
+        assertEquals(1L, failed.generation)
+        assertEquals(PersistenceOutcome.FAILED, failed.outcome)
+        assertEquals(PersistenceOutcome.SAVED, store.setZoomPercents(140, 120, 100, 100))
+        assertEquals(SettingsStore.WriteOutcome(2L, PersistenceOutcome.SAVED), store.writeOutcome.first())
+        failWrites = true
+        assertEquals(PersistenceOutcome.FAILED, store.setNightMode(true))
+        assertEquals(SettingsStore.WriteOutcome(3L, PersistenceOutcome.FAILED), store.writeOutcome.first())
+        assertEquals(140, store.textZoomPercent.first())
+        assertEquals(120, store.pageZoomPercent.first())
+        assertEquals(true, store.nightMode.first())
+    }
+
+    @Test
+    fun readFailureEmitsDefaultsAndCancellationIsNotAWriteFailure() = runTest {
+        val dataStore = object : DataStore<Preferences> {
+            override val data = kotlinx.coroutines.flow.flow<Preferences> {
+                throw java.io.IOException("injected read failure")
+            }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                throw kotlinx.coroutines.CancellationException("cancelled")
+        }
+        val store = SettingsStore(dataStore)
+        assertEquals(SettingsStore.DEFAULT_TEXT_ZOOM, store.textZoomPercent.first())
+        assertEquals(SettingsStore.DEFAULT_NIGHT_MODE, store.nightMode.first())
+        try {
+            store.setNightMode(true)
+            throw AssertionError("cancellation must propagate")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // expected: not converted to a failed write or a fatal app crash
+        }
+        assertEquals(PersistenceOutcome.SAVED, store.writeOutcome.first().outcome)
     }
 
 }

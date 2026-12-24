@@ -120,14 +120,21 @@ class BrowserWebViewClient(
         favicon: android.graphics.Bitmap?,
     ) {
         if (url == null) return
-        // A normal source-page navigation must never inherit Reader's disabled JavaScript.
-        if (!ReaderDocument.isReaderDocumentUrl(url)) {
-            view?.settings?.javaScriptEnabled = true
-            events.onNavigationStarted()
+        // Reader is an app-generated document, not a navigation to its private origin.
+        // Keep JavaScript disabled on every lifecycle callback for that exact origin.
+        if (ReaderDocument.isReaderDocumentUrl(url)) {
+            view?.settings?.javaScriptEnabled = false
+            return
         }
+        // A normal source-page navigation must never inherit Reader's disabled JavaScript.
+        view?.settings?.javaScriptEnabled = true
+        events.onNavigationStarted()
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
+        if (url != null && ReaderDocument.isReaderDocumentUrl(url)) {
+            view?.settings?.javaScriptEnabled = false
+        }
         events.onPageFinished(url ?: return)
     }
 }

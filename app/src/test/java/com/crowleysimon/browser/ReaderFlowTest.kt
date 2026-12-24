@@ -5,11 +5,16 @@ import android.view.KeyEvent
 import android.webkit.ValueCallback
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.FlowTestBase
+import com.crowleysimon.browser.testing.TestRequest
 import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -283,6 +288,46 @@ class ReaderFlowTest : FlowTestBase() {
     }
 
     // ------------------------------------------------------- no double history
+
+    @Test
+    fun readerOwnStartAndRepeatedFinishPreserveReaderAndJavaScriptOff() {
+        val webView = openPage()
+        deliver(starRunsExtraction(webView), JSONObject.quote(articleJson))
+        awaitReaderLoad(webView)
+
+        pageEvent(webView) {
+            it.webViewClient.onPageStarted(it, ReaderDocument.BASE_URL, null)
+            assertFalse(it.settings.javaScriptEnabled)
+            it.webViewClient.onPageFinished(it, ReaderDocument.BASE_URL)
+            it.webViewClient.onPageFinished(it, ReaderDocument.BASE_URL)
+            assertFalse(it.settings.javaScriptEnabled)
+        }
+
+        assertTop(Screen.Browse(page))
+        composeRule.onAllNodes(hasTestTag("hint-*") and hasText("Web")).get(0).assertIsDisplayed()
+        assertNull(runBlocking { database.historyDao().all().first().firstOrNull { it.url == ReaderDocument.BASE_URL } })
+        composeRule.onAllNodesWithText(ReaderDocument.BASE_URL).assertCountEquals(0)
+
+        // Only an explicit user exit moves back to the source and restores JavaScript.
+        key(KeyEvent.KEYCODE_STAR)
+        awaitLastLoadedUrl(webView, page)
+        assertTrue(webView.settings.javaScriptEnabled)
+    }
+
+    @Test
+    fun errorBeforeStartRejectsAnAlreadyStagedExtraction() {
+        val webView = openPage()
+        val callback = starRunsExtraction(webView)
+        pageEvent(webView) {
+            it.webViewClient.onReceivedError(it, TestRequest(page), null)
+        }
+
+        deliver(callback, JSONObject.quote(articleJson))
+
+        assertNull(shadowOf(webView).lastLoadDataWithBaseURL)
+        composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true).assertIsDisplayed()
+        assertTop(Screen.Browse(page))
+    }
 
     @Test
     fun aReaderPageFinishDoesNotReRecordTheVisit() {
