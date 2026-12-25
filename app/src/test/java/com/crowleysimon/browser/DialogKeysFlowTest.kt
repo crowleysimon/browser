@@ -1,20 +1,10 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.browser.testing.robots.flow.DialogKeysRobot
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.BrowserDatabase
 import com.crowleysimon.browser.data.stableIdFor
-import com.crowleysimon.browser.testing.dispatchKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -68,7 +58,7 @@ class DialogKeysFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = DialogKeysRobot()
 
     @Inject
     lateinit var database: BrowserDatabase
@@ -93,23 +83,20 @@ class DialogKeysFlowTest {
                 ),
             )
         }
-        awaitText(composeRule.activity.getString(R.string.app_name))
+        awaitText(robot.activity.getString(R.string.app_name))
     }
 
     // ------------------------------------------------------------- helpers
 
-    private fun str(id: Int): String = composeRule.activity.getString(id)
+    private fun str(id: Int): String = robot.activity.getString(id)
 
     private fun awaitText(text: String, timeoutMillis: Long = 15_000, substring: Boolean = false) {
-        composeRule.waitUntil(timeoutMillis) {
-            composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
-        }
+        robot.awaitText(text, timeoutMillis, substring)
     }
 
     /** One real key press through the activity, then let the composition settle. */
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.press(keyCode)
     }
 
     private fun bookmarkCount() =
@@ -118,7 +105,7 @@ class DialogKeysFlowTest {
     /** Polls from the test thread; the delete writes through a coroutine. */
     private fun awaitCount(expected: Int) {
         repeat(100) {
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             if (bookmarkCount() == expected) return
             Thread.sleep(20)
         }
@@ -141,34 +128,29 @@ class DialogKeysFlowTest {
     @Test
     fun cancelOwnsFocusAndTheDpadConfirmsTheRealDelete() {
         openDeleteDialog()
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).assertIsFocused()
+        robot.assertFocused(str(R.string.confirm_cancel))
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel))
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).assertIsFocused()
+        robot.pressRightOnDialog(str(R.string.confirm_cancel))
+        robot.assertFocused(str(R.string.delete_confirm_button))
 
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button))
-            .performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressCenterOnDialog(str(R.string.delete_confirm_button))
 
         awaitCount(0)
-        composeRule.onAllNodesWithText(str(R.string.delete_confirm_title)).assertCountEquals(0)
+        robot.assertTitleGone(str(R.string.delete_confirm_title))
     }
 
     @Test
     fun theDpadWalksBackToCancelWhereOkDismissesWithoutDeleting() {
         openDeleteDialog()
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel))
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).assertIsFocused()
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button))
-            .performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).assertIsFocused()
+        robot.pressRightOnDialog(str(R.string.confirm_cancel))
+        robot.assertFocused(str(R.string.delete_confirm_button))
+        robot.pressLeftOnDialog(str(R.string.delete_confirm_button))
+        robot.assertFocused(str(R.string.confirm_cancel))
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel))
-            .performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressCenterOnDialog(str(R.string.confirm_cancel))
 
-        composeRule.onAllNodesWithText(str(R.string.delete_confirm_title)).assertCountEquals(0)
+        robot.assertTitleGone(str(R.string.delete_confirm_title))
         assertEquals("Cancel must keep the bookmark", 1, bookmarkCount())
         awaitText(str(R.string.bookmarks_title))
     }
@@ -176,15 +158,14 @@ class DialogKeysFlowTest {
     @Test
     fun callWhileTheDialogIsOpenNeitherConfirmsNorDismisses() {
         openDeleteDialog()
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).assertIsFocused()
+        robot.assertFocused(str(R.string.confirm_cancel))
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel))
-            .performKeyInput { pressKey(Key.Call) }
-        composeRule.waitForIdle()
+        robot.pressCallOnDialog(str(R.string.confirm_cancel))
+        robot.waitForIdle()
 
         // Call leaves the dialog exactly where it was.
-        composeRule.onNodeWithText(str(R.string.delete_confirm_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).assertIsDisplayed()
+        robot.assertDialogDisplayed(str(R.string.delete_confirm_title))
+        robot.assertDialogDisplayed(str(R.string.delete_confirm_button))
         assertEquals("Call must not delete the bookmark", 1, bookmarkCount())
     }
 
@@ -200,10 +181,10 @@ class DialogKeysFlowTest {
         press(KeyEvent.KEYCODE_CALL)
 
         assertTrue("Call must leave the More screen under the dialog", navigator.top is Screen.More)
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
+        robot.assertDialogDisplayed(str(R.string.clear_history_confirm_title))
 
         // The modal owns the interaction, so the list behind it must not keep
         // advertising a selected row (0057).
-        composeRule.onAllNodes(isSelected()).assertCountEquals(0)
+        robot.assertNoSelectedRowsBehindDialog()
     }
 }

@@ -2,19 +2,6 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.TextRange
 import com.crowleysimon.browser.block.BlocklistLoader
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.stableIdFor
@@ -23,6 +10,7 @@ import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.TestRequest
 import com.crowleysimon.browser.testing.assertConsumed
 import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.browse.BrowseFlowRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.screens.browse.BrowseViewModel
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -81,6 +69,7 @@ class BrowseFlowTest : FlowTestBase() {
     lateinit var blocklistState: com.crowleysimon.browser.block.BlocklistState
 
     private val page = "https://one.example/"
+    private val browseFlow = BrowseFlowRobot(browser)
 
     /** Home → Recents list → row 1, the production route onto a page. */
     private fun openPage(url: String = page, title: String = "Alpha"): WebView {
@@ -90,11 +79,11 @@ class BrowseFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(url))
-        val webView = composeRule.activity.liveWebView()
+        val webView = browser.activity.liveWebView()
         // The status strip falls back to the url until a page title arrives,
         // which is itself the assertion that the screen is really on the page
         // the user opened rather than a blank one.
-        composeRule.onNodeWithText(url).assertIsDisplayed()
+        browser.assertTextDisplayed(url)
         return webView
     }
 
@@ -116,7 +105,7 @@ class BrowseFlowTest : FlowTestBase() {
         // saveBookmark writes through a coroutine, so wait on the visible
         // consequence and then on the store, rather than reading it eagerly.
         awaitText(str(R.string.browse_saved))
-        composeRule.waitUntil(5_000) { bookmarkUrls().isNotEmpty() }
+        browser.waitUntil(5_000) { bookmarkUrls().isNotEmpty() }
         assertEquals(
             "pressing 2 on a page must save it, as the hint bar promises",
             listOf(page),
@@ -141,7 +130,7 @@ class BrowseFlowTest : FlowTestBase() {
         // otherwise save four times and step the zoom four times.
         held(KeyEvent.KEYCODE_2, repeats = 3)
         awaitText(str(R.string.browse_saved))
-        composeRule.waitUntil(5_000) { bookmarkUrls().isNotEmpty() }
+        browser.waitUntil(5_000) { bookmarkUrls().isNotEmpty() }
         assertEquals("a held 2 must save the page once", listOf(page), bookmarkUrls())
 
         held(KeyEvent.KEYCODE_3, repeats = 3)
@@ -185,9 +174,9 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     private fun pageEvent(block: (WebView) -> Unit) {
-        val webView = composeRule.activity.liveWebView()
-        composeRule.runOnUiThread { block(webView) }
-        composeRule.waitForIdle()
+        val webView = browser.activity.liveWebView()
+        browser.runOnUiThread { block(webView) }
+        browser.waitForIdle()
     }
 
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
@@ -200,14 +189,13 @@ class BrowseFlowTest : FlowTestBase() {
 
     private fun historyRows() = runBlocking { database.historyDao().all().first() }
 
-    private fun countOf(text: String) =
-        composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
+    private fun countOf(text: String) = browser.countTexts(text, substring = true)
 
     /**
      * Waits for an async settings write to land, polling from the TEST thread
      * and pumping the main looper between reads.
      *
-     * It must not be a `composeRule.waitUntil { store... }`: that runs the
+     * It must not be a `browser.waitUntil { store... }`: that runs the
      * condition on the UI thread, and each store read is a `runBlocking` on a
      * DataStore flow — blocking the very main-thread coroutine (`viewModelScope`)
      * that has to perform the write. This mirrors `SettingsFlowTest`, which
@@ -217,7 +205,7 @@ class BrowseFlowTest : FlowTestBase() {
      */
     private fun <T> awaitPersisted(read: () -> T, expected: T) {
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (read() == expected) return
             Thread.sleep(20)
         }
@@ -235,14 +223,14 @@ class BrowseFlowTest : FlowTestBase() {
      */
     private fun awaitAppliedZoom(expected: Int) {
         repeat(100) {
-            composeRule.waitForIdle()
-            if (composeRule.activity.liveWebView().settings.textZoom == expected) return
+            browser.waitForIdle()
+            if (browser.activity.liveWebView().settings.textZoom == expected) return
             Thread.sleep(20)
         }
         assertEquals(
             "the page never adopted zoom $expected",
             expected,
-            composeRule.activity.liveWebView().settings.textZoom,
+            browser.activity.liveWebView().settings.textZoom,
         )
     }
 
@@ -289,14 +277,14 @@ class BrowseFlowTest : FlowTestBase() {
     fun theStatusStripShowsTheTitleThePageReports() {
         val webView = openPage()
         // Before any title arrives the strip falls back to the url.
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        browser.assertTextDisplayed(page)
 
         pageEvent { it.webChromeClient?.onReceivedTitle(it, "Example Domain") }
 
         // The title replaces the url, which is what the user reads to know where
         // they are.
-        composeRule.onNodeWithText("Example Domain").assertIsDisplayed()
-        composeRule.onNodeWithText(page).assertDoesNotExist()
+        browser.assertTextDisplayed("Example Domain")
+        browser.assertTextDoesNotExist(page)
     }
 
     @Test
@@ -311,9 +299,7 @@ class BrowseFlowTest : FlowTestBase() {
         assertEquals("the bar must be gone once the page has loaded", 0, progressBars())
     }
 
-    private fun progressBars() = composeRule
-        .onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.4f, 0f..1f)))
-        .fetchSemanticsNodes().size
+    private fun progressBars() = browser.countProgressBars()
 
     @Test
     fun okOnThePageOpensTheAddressBar() {
@@ -352,19 +338,11 @@ class BrowseFlowTest : FlowTestBase() {
         openPage()
 
         key(KeyEvent.KEYCODE_CALL)
-        composeRule.waitUntilExactlyOneExists(
-            hasSetTextAction() and hasText(page),
-            5_000,
-        )
+        browseFlow.awaitAddressFieldWithText(page)
 
         assertTop(Screen.Address)
-        val field = composeRule.onNode(hasSetTextAction())
-        field.assertTextEquals(page)
-        assertEquals(
-            "the prefilled URL must be selected so typing replaces it",
-            TextRange(0, page.length),
-            field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
-        )
+        browser.assertFieldText(page)
+        browseFlow.assertPrefilledUrlSelected(page)
 
         // OK with no typing uses the prefilled URL, which reloads the page
         // rather than leaving the bar open or opening a different destination.
@@ -375,15 +353,15 @@ class BrowseFlowTest : FlowTestBase() {
         // recreates it: give the new WebView a moment to attach and load.
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            val current = runCatching { composeRule.activity.liveWebView() }.getOrNull()
+            browser.waitForIdle()
+            val current = runCatching { browser.activity.liveWebView() }.getOrNull()
             if (current != null && shadowOf(current).lastLoadedUrl == page) break
             Thread.sleep(20)
         }
         assertEquals(
             "OK without typing must reload the prefilled URL",
             page,
-            shadowOf(composeRule.activity.liveWebView()).lastLoadedUrl,
+            shadowOf(browser.activity.liveWebView()).lastLoadedUrl,
         )
     }
 
@@ -408,7 +386,7 @@ class BrowseFlowTest : FlowTestBase() {
             it.loadUrl(navigated)
             it.webViewClient.onPageFinished(it, navigated)
         }
-        composeRule.onNodeWithText(navigated).assertIsDisplayed()
+        browser.assertTextDisplayed(navigated)
 
         key(KeyEvent.KEYCODE_7)
         assertTop(Screen.PageMore)
@@ -420,7 +398,7 @@ class BrowseFlowTest : FlowTestBase() {
         assertEquals(
             "returning to Browse must keep the tab's current page, not reload the stale one",
             navigated,
-            shadowOf(composeRule.activity.liveWebView()).lastLoadedUrl,
+            shadowOf(browser.activity.liveWebView()).lastLoadedUrl,
         )
     }
 
@@ -432,7 +410,7 @@ class BrowseFlowTest : FlowTestBase() {
         pageEvent { it.webChromeClient?.onReceivedTitle(it, "Alpha page") }
 
         // The Browse hint bar's "2 Save" is the reachable route to this action.
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        browser.clickText(str(R.string.hint_save))
 
         // The strip confirms it, and it is only rendered for a non-null status.
         awaitText(str(R.string.browse_saved))
@@ -446,7 +424,7 @@ class BrowseFlowTest : FlowTestBase() {
     @Test
     fun theSavedBookmarkIsVisibleOnTheBookmarksScreen() {
         openPage()
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        browser.clickText(str(R.string.hint_save))
         awaitText(str(R.string.browse_saved))
 
         key(KeyEvent.KEYCODE_BACK)
@@ -462,17 +440,17 @@ class BrowseFlowTest : FlowTestBase() {
         // The end-to-end proof: saved from a page, listed in the app. No page
         // title ever arrived, so the stored title is the url and the row shows
         // the host fallback (`rowTitle`) instead of echoing the url line.
-        composeRule.onNodeWithText("1 one.example").assertIsDisplayed()
+        browser.assertTextDisplayed("1 one.example")
     }
 
     @Test
     fun savingTheSamePageTwiceKeepsOneBookmark() {
         openPage()
 
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        browser.clickText(str(R.string.hint_save))
         awaitText(str(R.string.browse_saved))
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
-        composeRule.waitForIdle()
+        browser.clickText(str(R.string.hint_save))
+        browser.waitForIdle()
 
         // `BookmarkRepository.save` updates in place, so a second save must not
         // duplicate the row.
@@ -523,7 +501,7 @@ class BrowseFlowTest : FlowTestBase() {
         // The store clamps too, so the store alone cannot prove the ViewModel
         // clamped -- the live view is driven straight from the in-memory zoom,
         // so it can.
-        val applied = composeRule.activity.liveWebView().settings.textZoom
+        val applied = browser.activity.liveWebView().settings.textZoom
         assertEquals(
             "zoom must clamp at the app's maximum, not go above it",
             BrowseViewModel.MAX_ZOOM,
@@ -549,7 +527,7 @@ class BrowseFlowTest : FlowTestBase() {
         // ShadowWebView does not expose native page zoom, so page-zoom
         // application is pinned by the PageZoomApplier tests in
         // BrowseScreenRenderTest instead of a vacuous store read here.
-        assertEquals(150, composeRule.activity.liveWebView().settings.textZoom)
+        assertEquals(150, browser.activity.liveWebView().settings.textZoom)
     }
 
     // ------------------------------------------------------------ night mode
@@ -611,8 +589,8 @@ class BrowseFlowTest : FlowTestBase() {
         // Newest first, and the label is the title the page reported. The row
         // lands through Home's async flow, so wait for it before asserting.
         awaitText("1 Fresh page")
-        composeRule.onNodeWithText("1 Fresh page").assertIsDisplayed()
-        composeRule.onNodeWithText("https://fresh.example/").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Fresh page")
+        browser.assertTextDisplayed("https://fresh.example/")
     }
 
     @Test
@@ -651,7 +629,7 @@ class BrowseFlowTest : FlowTestBase() {
 
         var rows = emptyList<HistoryEntity>()
         repeat(300) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             rows = runBlocking { database.historyDao().all().first() }
             if (rows.size == 5_000 && rows.any { it.url == "https://fresh.example/" }) return
             Thread.sleep(20)
@@ -673,9 +651,8 @@ class BrowseFlowTest : FlowTestBase() {
         pageEvent { it.webViewClient.onReceivedError(it, TestRequest(page), null) }
 
         // `substring` because the pane appends the reason under the title.
-        composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.browse_error_retry_hint)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.browse_error_title), substring = true)
+        browser.assertTextDisplayed(str(R.string.browse_error_retry_hint))
     }
 
     @Test
@@ -714,9 +691,7 @@ class BrowseFlowTest : FlowTestBase() {
 
         // The touch path lives on the pane. The bar now repeats the label, so
         // target the pane's button rather than whichever node matches first.
-        composeRule.onNode(
-            hasText("Retry") and hasAnyAncestor(hasTestTag("browse-page")),
-        ).performClick()
+        browser.clickRetry()
 
         awaitGone(str(R.string.browse_error_retry_hint))
         assertTop(Screen.Browse(page))
@@ -732,12 +707,10 @@ class BrowseFlowTest : FlowTestBase() {
         awaitText(str(R.string.browse_error_https))
 
         // The bar now repeats the label, so target the pane's button.
-        composeRule.onNode(
-            hasText("Edit address") and hasAnyAncestor(hasTestTag("browse-page")),
-        ).performClick()
+        browser.clickEditAddress()
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(refused)
+        browser.assertFieldText(refused)
     }
 
     @Test
@@ -754,7 +727,7 @@ class BrowseFlowTest : FlowTestBase() {
         }
 
         assertTrue("an http navigation must not be allowed to load", refused)
-        composeRule.onNodeWithText(str(R.string.browse_error_https)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.browse_error_https))
     }
 
     @Test
@@ -775,8 +748,7 @@ class BrowseFlowTest : FlowTestBase() {
         // OK opens the bar with the offending URL already in the field, ready
         // for the user to correct it rather than replaying the refusal.
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction())
-            .assertTextEquals("http://insecure.example/")
+        browser.assertFieldText("http://insecure.example/")
     }
 
     @Test
@@ -794,8 +766,7 @@ class BrowseFlowTest : FlowTestBase() {
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_ENTER), "Enter on HTTPS refusal")
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction())
-            .assertTextEquals("http://insecure.example/")
+        browser.assertFieldText("http://insecure.example/")
     }
 
     @Test
@@ -812,11 +783,8 @@ class BrowseFlowTest : FlowTestBase() {
         // The control for the test above: without it, a client that refused
         // everything would satisfy that assertion too.
         assertFalse("https must be allowed through", refused)
-        composeRule.onNodeWithText(str(R.string.browse_error_https)).assertDoesNotExist()
-        composeRule.onNodeWithText(
-            str(R.string.browse_error_title),
-            substring = true,
-        ).assertDoesNotExist()
+        browser.assertTextDoesNotExist(str(R.string.browse_error_https))
+        browser.assertTextDoesNotExist(str(R.string.browse_error_title), substring = true)
     }
 
     @Test
@@ -833,10 +801,7 @@ class BrowseFlowTest : FlowTestBase() {
             )
         }
 
-        composeRule.onNodeWithText(
-            str(R.string.browse_error_title),
-            substring = true,
-        ).assertDoesNotExist()
+        browser.assertTextDoesNotExist(str(R.string.browse_error_title), substring = true)
     }
 
     // ------------------------------------------------------------- blocking
@@ -860,7 +825,7 @@ class BrowseFlowTest : FlowTestBase() {
 
         // Swallowed: an empty response rather than a pass-through to the network.
         assertEquals("text/plain", response?.mimeType)
-        composeRule.onNodeWithText("1 blocked", substring = true).assertIsDisplayed()
+        browser.assertTextDisplayed("1 blocked", substring = true)
     }
 
     @Test
@@ -905,7 +870,7 @@ class BrowseFlowTest : FlowTestBase() {
         // than racing the first request. `storeBlocking()` is already false
         // here (the write above completed), so waiting on it would be
         // decorative; the mirrored state starts true.
-        composeRule.waitUntil(5_000) { !blocklistState.enabled }
+        browser.waitUntil(5_000) { !blocklistState.enabled }
 
         val response = pageEvent2(webView) {
             it.webViewClient.shouldInterceptRequest(
@@ -934,7 +899,7 @@ class BrowseFlowTest : FlowTestBase() {
         }
 
         // A strip that only ever said "blocked" would not be a count.
-        composeRule.onNodeWithText("3 blocked", substring = true).assertIsDisplayed()
+        browser.assertTextDisplayed("3 blocked", substring = true)
     }
 
     @Test
@@ -947,7 +912,7 @@ class BrowseFlowTest : FlowTestBase() {
                 TestRequest(blockedHost, mainFrame = false),
             )
         }
-        composeRule.onNodeWithText("1 blocked", substring = true).assertIsDisplayed()
+        browser.assertTextDisplayed("1 blocked", substring = true)
 
         key(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.app_name))
@@ -955,9 +920,9 @@ class BrowseFlowTest : FlowTestBase() {
         assertFalse("blocking must be off before the page is reopened", storeBlocking())
 
         // Tap the same Home row to reopen it without depending on focus memory.
-        composeRule.onNodeWithText("1 Alpha").performClick()
+        browser.clickText("1 Alpha")
         assertTop(Screen.Browse(page))
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        browser.assertTextDisplayed(page)
 
         // A fresh load starts with no blocked requests; the previous page's
         // count must not make the now-off blocking setting look broken.
@@ -988,8 +953,8 @@ class BrowseFlowTest : FlowTestBase() {
     /** Like [pageEvent] but returns the client's answer, read on the UI thread. */
     private fun <T> pageEvent2(webView: WebView, block: (WebView) -> T): T {
         var result: T? = null
-        composeRule.runOnUiThread { result = block(webView) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { result = block(webView) }
+        browser.waitForIdle()
         @Suppress("UNCHECKED_CAST")
         return result as T
     }

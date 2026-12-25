@@ -3,13 +3,9 @@ package com.crowleysimon.browser
 import android.os.Bundle
 import android.os.Looper
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.tabs.TabsFlowRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.tabs.TabManager
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -32,6 +28,8 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class TabsFlowTest : FlowTestBase() {
 
+    private val tabs = TabsFlowRobot(browser)
+
     @Inject
     lateinit var tabManager: TabManager
 
@@ -42,7 +40,7 @@ class TabsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(url))
-        composeRule.onNodeWithText(url).assertIsDisplayed()
+        browser.assertTextDisplayed(url)
     }
 
     @Test
@@ -52,24 +50,23 @@ class TabsFlowTest : FlowTestBase() {
         // 9 on Browse opens Address in new-tab mode.
         key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput("two.example")
-        composeRule.waitForIdle()
+        tabs.enterAddress("two.example")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         assertTop(Screen.Browse("https://two.example"))
         assertEquals(2, tabManager.state.value.count)
-        composeRule.onNodeWithText("Tab 2/2").assertIsDisplayed()
-        assertEquals("https://two.example", shadowOf(composeRule.activity.liveWebView()).lastLoadedUrl)
+        browser.assertTextDisplayed("Tab 2/2")
+        assertEquals("https://two.example", shadowOf(browser.activity.liveWebView()).lastLoadedUrl)
 
         // 4 cycles to the previous tab (Tab 1/2).
         key(KeyEvent.KEYCODE_4)
         assertTop(Screen.Browse("https://one.example/"))
-        composeRule.onNodeWithText("Tab 1/2").assertIsDisplayed()
+        browser.assertTextDisplayed("Tab 1/2")
 
         // 6 cycles forward again (Tab 2/2).
         key(KeyEvent.KEYCODE_6)
         assertTop(Screen.Browse("https://two.example"))
-        composeRule.onNodeWithText("Tab 2/2").assertIsDisplayed()
+        browser.assertTextDisplayed("Tab 2/2")
     }
 
     @Test
@@ -79,8 +76,7 @@ class TabsFlowTest : FlowTestBase() {
         // Open a second tab via 9 -> Address.
         key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput("two.example")
-        composeRule.waitForIdle()
+        tabs.enterAddress("two.example")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://two.example"))
 
@@ -88,14 +84,14 @@ class TabsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_0)
         assertTop(Screen.Tabs)
         awaitText(str(R.string.tabs_title))
-        composeRule.onNodeWithText("2 open", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("1 one.example").assertIsDisplayed()
-        composeRule.onNodeWithText("2 two.example").assertIsDisplayed()
+        tabs.assertOpenTabsCount(2)
+        browser.assertTextDisplayed("1 one.example")
+        browser.assertTextDisplayed("2 two.example")
 
         // Pressing 1 switches back to the first tab.
         key(KeyEvent.KEYCODE_1)
         assertTop(Screen.Browse("https://one.example/"))
-        composeRule.onNodeWithText("Tab 1/2").assertIsDisplayed()
+        browser.assertTextDisplayed("Tab 1/2")
 
         // Open Tabs again. The switcher is player-like: a fresh entry selects
         // the active tab (one), not the row remembered from the last visit
@@ -103,17 +99,17 @@ class TabsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_0)
         assertTop(Screen.Tabs)
         awaitText(str(R.string.tabs_title))
-        composeRule.onNodeWithText("1 one.example").assertIsSelected()
+        tabs.assertTabRowSelected("1 one.example")
         key(KeyEvent.KEYCODE_POUND)
 
         assertEquals(1, tabManager.state.value.count)
-        composeRule.onNodeWithText("1 open", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("1 two.example").assertIsDisplayed()
+        tabs.assertOpenTabsCount(1)
+        browser.assertTextDisplayed("1 two.example")
 
         // Closing the last tab shows the empty state, and Back lands on Home.
         key(KeyEvent.KEYCODE_POUND)
         assertEquals(0, tabManager.state.value.count)
-        composeRule.onNodeWithText(str(R.string.tabs_empty)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.tabs_empty))
 
         key(KeyEvent.KEYCODE_BACK)
         assertTop(Screen.Home)
@@ -127,12 +123,12 @@ class TabsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
         assertTop(Screen.Home)
         awaitText(str(R.string.app_name))
-        composeRule.onNodeWithText("Tabs (1)").assertIsDisplayed()
+        browser.assertTextDisplayed("Tabs (1)")
 
         key(KeyEvent.KEYCODE_0)
         assertTop(Screen.Tabs)
         awaitText(str(R.string.tabs_title))
-        composeRule.onNodeWithText("1 one.example").assertIsDisplayed()
+        browser.assertTextDisplayed("1 one.example")
     }
 
     @Test

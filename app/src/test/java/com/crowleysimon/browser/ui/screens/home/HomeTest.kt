@@ -1,25 +1,13 @@
 package com.crowleysimon.browser.ui.screens.home
 
 import android.os.Bundle
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.BookmarkSource
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.HistorySource
+import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
+import com.crowleysimon.browser.testing.robots.legacycomponents.HomeContentRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
@@ -63,7 +51,7 @@ private class FakeBookmarkSource : BookmarkSource {
 @Config(sdk = [34])
 class HomeViewModelTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = LegacyScreenTestHarness()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val history = FakeHistorySource()
@@ -175,7 +163,7 @@ class HomeViewModelTest {
 @Config(sdk = [34])
 class HomeContentTest {
     @get:Rule
-    val compose = createComposeRule()
+    val homeContent = HomeContentRobot()
 
     @Test
     fun home_rendersHeaderAddressFilterRowsAndHints() {
@@ -191,72 +179,23 @@ class HomeContentTest {
                 HomeRow(id = "2", title = "Mail", url = "https://mail.org"),
             ),
         )
-        compose.setContent {
-            HomeContent(
-                state = state,
-                selected = 0,
-                addressRowFocused = false,
-                filterFocused = false,
-                onSelectedChange = {},
-                onAddressRowFocusedChange = {},
-                onFilterFocusedChange = {},
-                onActivateRow = {},
-                onOpenAddress = {},
-                onCycleFilter = {},
-                onMore = {},
-            )
-        }
-        compose.onNodeWithText("Address · Search").assertIsDisplayed()
-        // Both filters stay visible as peer chips, with the active one marked.
-        compose.onNodeWithText("Recents").assertIsDisplayed()
-        compose.onNodeWithText("Bookmarks").assertIsDisplayed().assertIsSelected()
-        compose.onNodeWithText("1 Wiki").assertIsDisplayed()
-        compose.onNodeWithText("2 Mail").assertIsDisplayed()
-        compose.onNodeWithText("More").assertExists()
+        homeContent.show(state)
+        homeContent.assertContent()
     }
 
     @Test
     fun twoHundredDpWidth_showsBothFiltersAndLeftSelectsBookmarks() {
-        val filter = mutableStateOf(HomeFilter.RECENTS)
-        val filterFocus = FocusRequester()
-        compose.setContent {
-            Box(Modifier.size(width = 200.dp, height = 400.dp)) {
-                HomeContent(
-                    state = HomeState(filter = filter.value),
-                    selected = 0,
-                    addressRowFocused = false,
-                    filterFocused = true,
-                    onSelectedChange = {},
-                    onAddressRowFocusedChange = {},
-                    onFilterFocusedChange = {},
-                    onActivateRow = {},
-                    onOpenAddress = {},
-                    onCycleFilter = {
-                        filter.value = if (filter.value == HomeFilter.RECENTS) {
-                            HomeFilter.BOOKMARKS
-                        } else {
-                            HomeFilter.RECENTS
-                        }
-                    },
-                    onMore = {},
-                    filterFocus = filterFocus,
-                )
-            }
-        }
+        homeContent.showTwoHundredDpWidth()
 
         // Both choices must name themselves even in the narrow 200 dp bar: a
         // single "Recents" pill leaves Bookmarks reachable but invisible.
-        compose.onNodeWithText("Recents").assertIsDisplayed().assertIsSelected()
-        compose.onNodeWithText("Bookmarks").assertIsDisplayed()
-        // Seeing both chips is not enough to know the D-pad swaps them; the
-        // focused filter bar names that action in the hint bar.
-        compose.onNodeWithText("Filter").assertIsDisplayed()
+        homeContent.assertNarrowFilterContent()
 
-        compose.runOnIdle { filterFocus.requestFocus() }
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        compose.waitForIdle()
+        homeContent.focusNarrowFilter()
+        homeContent.pressLeftOnRoot()
+        homeContent.waitForIdle()
 
-        assertEquals(HomeFilter.BOOKMARKS, filter.value)
-        compose.onNodeWithText("Bookmarks").assertIsSelected()
+        assertEquals(HomeFilter.BOOKMARKS, homeContent.selectedNarrowFilter())
+        homeContent.assertBookmarksSelected()
     }
 }

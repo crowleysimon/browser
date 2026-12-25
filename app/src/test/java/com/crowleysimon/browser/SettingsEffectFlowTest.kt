@@ -1,15 +1,9 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
+import com.crowleysimon.browser.testing.robots.flow.settingseffect.SettingsEffectFlowRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -40,6 +34,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class SettingsEffectFlowTest : FlowTestBase() {
+
+    private val settingsEffects = SettingsEffectFlowRobot(browser)
 
     @Inject
     lateinit var settings: SettingsStore
@@ -92,10 +88,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
      * that has not composed. The numbered first row is unique to the menu.
      */
     private fun awaitMore() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 ${str(R.string.more_open_bookmarks)}"),
-            5_000,
-        )
+        settingsEffects.awaitText("1 ${str(R.string.more_open_bookmarks)}")
     }
 
     // -------------------------------------------------------- the hint bar
@@ -107,21 +100,17 @@ class SettingsEffectFlowTest : FlowTestBase() {
         // The hint bar is the strip of key/label pairs along the bottom. On
         // Home it reads "OK Open" and "* More".
         backToHome()
-        composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_more))
 
         // Set it off through the UI: row 7, two rights from Default.
         openSettings()
         downTo(6)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_compact)}"),
-            5_000,
+        settingsEffects.awaitText(
+            "7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_compact)}",
         )
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_off)}"),
-            5_000,
-        )
+        settingsEffects.awaitText("7 ${str(R.string.settings_hint_bar)}: ${str(R.string.hint_style_off)}")
         assertEquals(
             com.crowleysimon.browser.settings.HintBarStyle.OFF,
             storeHintStyle(),
@@ -130,7 +119,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         backToHome()
 
         // The point of the test: the setting is not just a label, the bar is gone.
-        composeRule.onNodeWithText(str(R.string.hint_more)).assertDoesNotExist()
+        browser.assertTextDoesNotExist(str(R.string.hint_more))
     }
 
     @Test
@@ -140,32 +129,28 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
         // The control for the test above: compact is a size, not a removal, so
         // the hints must still be there.
-        composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_more))
     }
 
     @Test
     fun aCompactHintBarRendersShorterThanTheDefaultOne() {
         awaitText(str(R.string.app_name))
-        val defaultHeight = hintHeight(str(R.string.hint_more))
+        val defaultHeight = settingsEffects.hintHeight(str(R.string.hint_more))
 
         runBlocking { settings.setHintBarStyle(com.crowleysimon.browser.settings.HintBarStyle.COMPACT) }
-        composeRule.waitUntil(5_000) { hintHeight(str(R.string.hint_more)) < defaultHeight }
+        settingsEffects.awaitHintShorterThan(str(R.string.hint_more), defaultHeight)
 
         // The size reduction itself: the same hint cell, one dp tighter at
         // each edge. Without it, "Compact" would be a label that changes
         // nothing.
-        val compactHeight = hintHeight(str(R.string.hint_more))
+        val compactHeight = settingsEffects.hintHeight(str(R.string.hint_more))
         assertTrue(
             "Compact must render a shorter bar than Default " +
                 "(default=$defaultHeight, compact=$compactHeight)",
             compactHeight < defaultHeight,
         )
-        composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_more))
     }
-
-    /** The rendered height of the hint cell carrying [label]. */
-    private fun hintHeight(label: String): Int =
-        composeRule.onNodeWithText(label).fetchSemanticsNode().size.height
 
     // ------------------------------------------------------------- the zoom
 
@@ -177,14 +162,11 @@ class SettingsEffectFlowTest : FlowTestBase() {
         runBlocking { settings.setTextZoomPercent(55) }
         openSettings()
         downTo(1)
-        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 55%").assertIsDisplayed()
+        browser.assertTextDisplayed("2 ${str(R.string.settings_text_zoom)}: 55%")
 
         key(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 ${str(R.string.settings_text_zoom)}: 50%"),
-            5_000,
-        )
+        settingsEffects.awaitText("2 ${str(R.string.settings_text_zoom)}: 50%")
         assertEquals(50, storeZoom())
     }
 
@@ -196,10 +178,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 ${str(R.string.settings_text_zoom)}: 200%"),
-            5_000,
-        )
+        settingsEffects.awaitText("2 ${str(R.string.settings_text_zoom)}: 200%")
         assertEquals(200, storeZoom())
     }
 
@@ -208,18 +187,15 @@ class SettingsEffectFlowTest : FlowTestBase() {
         runBlocking { settings.setPageZoomPercent(55) }
         openSettings()
         downTo(2)
-        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 55%").assertIsDisplayed()
+        browser.assertTextDisplayed("3 ${str(R.string.settings_page_zoom)}: 55%")
 
         key(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("3 ${str(R.string.settings_page_zoom)}: 50%"),
-            5_000,
-        )
+        settingsEffects.awaitText("3 ${str(R.string.settings_page_zoom)}: 50%")
         // A further Left at the floor must stay at 50%, not step to 45%.
         key(KeyEvent.KEYCODE_DPAD_LEFT)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 50%").assertIsDisplayed()
+        browser.waitForIdle()
+        browser.assertTextDisplayed("3 ${str(R.string.settings_page_zoom)}: 50%")
         assertEquals(50, storePageZoom())
         assertEquals(100, storeZoom())
     }
@@ -235,10 +211,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 ${str(R.string.settings_search_engine)}: Bing"),
-            5_000,
-        )
+        settingsEffects.awaitText("1 ${str(R.string.settings_search_engine)}: Bing")
         assertEquals("BING", storeEngine().name)
     }
 
@@ -246,15 +219,11 @@ class SettingsEffectFlowTest : FlowTestBase() {
     fun steppingTheEngineRightFromTheLastWrapsToTheFirst() {
         runBlocking { settings.setSearchEngine(com.crowleysimon.browser.web.SearchEngine.BING) }
         openSettings()
-        composeRule.onNodeWithText("1 ${str(R.string.settings_search_engine)}: Bing")
-            .assertIsDisplayed()
+        browser.assertTextDisplayed("1 ${str(R.string.settings_search_engine)}: Bing")
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 ${str(R.string.settings_search_engine)}: DuckDuckGo"),
-            5_000,
-        )
+        settingsEffects.awaitText("1 ${str(R.string.settings_search_engine)}: DuckDuckGo")
         assertEquals("DUCKDUCKGO", storeEngine().name)
     }
 
@@ -270,7 +239,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_POUND)
 
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (nightIsOn()) return@repeat
             Thread.sleep(20)
         }
@@ -279,25 +248,22 @@ class SettingsEffectFlowTest : FlowTestBase() {
         openSettings()
 
         // The cross-screen proof: the persisted setting is what Settings shows.
-        composeRule.onNodeWithText(
+        browser.assertTextDisplayed(
             "6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}",
-        ).assertIsDisplayed()
+        )
     }
 
     @Test
     fun theAdjustHintStepsTheFocusedRowLikeTheRightKey() {
         openSettings()
         downTo(1)
-        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%").assertIsDisplayed()
+        browser.assertTextDisplayed("2 ${str(R.string.settings_text_zoom)}: 100%")
 
         // The hint bar's "◀▶" row is the touch equivalent of the Right key and
         // must reach the same guarded action, not a private one.
-        composeRule.onNodeWithText(str(R.string.hint_adjust)).performClick()
+        browser.clickText(str(R.string.hint_adjust))
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 ${str(R.string.settings_text_zoom)}: 110%"),
-            5_000,
-        )
+        settingsEffects.awaitText("2 ${str(R.string.settings_text_zoom)}: 110%")
         assertEquals(110, storeZoom())
     }
 
@@ -311,14 +277,14 @@ class SettingsEffectFlowTest : FlowTestBase() {
         awaitText(str(R.string.licences_title))
         val first = com.crowleysimon.browser.data.Licenses.entries.first()
         val last = com.crowleysimon.browser.data.Licenses.entries.last()
-        composeRule.onNodeWithText(first.name).assertIsDisplayed()
+        browser.assertTextDisplayed(first.name)
 
         key(KeyEvent.KEYCODE_DPAD_UP)
 
         // A read-only screen sets `wrapUp = false`: Up on the first entry is a
         // no-op rather than a jump to the bottom of the list.
-        composeRule.onNodeWithText(first.name).assertIsDisplayed().assertIsSelected()
-        composeRule.onAllNodes(hasText(last.name) and isSelected()).assertCountEquals(0)
+        settingsEffects.assertTextDisplayedAndSelected(first.name)
+        settingsEffects.assertSelectedTextCount(last.name, 0)
     }
 
     // ---------------------------------------------------- Home empty states
@@ -326,16 +292,16 @@ class SettingsEffectFlowTest : FlowTestBase() {
     @Test
     fun theBookmarksFilterWithNothingSavedShowsItsOwnEmptyState() {
         awaitText(str(R.string.app_name))
-        composeRule.onNodeWithText(str(R.string.home_empty_recents)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.home_empty_recents))
 
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
         // Each filter has its own copy, and switching must not leave the
         // recents message on screen.
-        composeRule.onNodeWithText(str(R.string.home_empty_bookmarks)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.home_empty_recents)).assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.home_empty_bookmarks_hint)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.home_empty_bookmarks))
+        browser.assertTextDoesNotExist(str(R.string.home_empty_recents))
+        browser.assertTextDisplayed(str(R.string.home_empty_bookmarks_hint))
     }
 
     @Test
@@ -343,9 +309,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
-            .assertIsDisplayed()
-            .assertIsSelected()
+        settingsEffects.assertTextDisplayedAndSelected(str(R.string.home_filter_bookmarks))
 
         key(KeyEvent.KEYCODE_STAR)
         awaitMore()
@@ -357,9 +321,8 @@ class SettingsEffectFlowTest : FlowTestBase() {
         assertTop(Screen.More(HomeFilter.BOOKMARKS, null))
         // `substring`, because the rows are numbered ("4 Delete bookmark"): an
         // exact match would not see the row and would pass either way.
-        composeRule.onNodeWithText(str(R.string.more_delete_bookmark), substring = true)
-            .assertDoesNotExist()
-        composeRule.onNodeWithText("3 ${str(R.string.more_open_settings)}").assertIsDisplayed()
+        browser.assertTextDoesNotExist(str(R.string.more_delete_bookmark), substring = true)
+        browser.assertTextDisplayed("3 ${str(R.string.more_open_settings)}")
     }
 
     // ------------------------------------------- the More menu's own delete
@@ -372,7 +335,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
+        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
         // One Down from the chip enters the list; a second would move the
         // selection off row 1.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -387,7 +350,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         awaitText(str(R.string.delete_confirm_title))
         assertEquals("nothing is deleted until the dialog is confirmed", 2, bookmarkCount())
 
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).performClick()
+        dialog.clickButton(str(R.string.delete_confirm_button))
 
         awaitGone(str(R.string.delete_confirm_title))
         // The More menu pops itself back to Home after the delete, so the user
@@ -395,8 +358,8 @@ class SettingsEffectFlowTest : FlowTestBase() {
         // gone.
         awaitText(str(R.string.app_name))
         assertEquals(1, bookmarkCount())
-        composeRule.onNodeWithText("1 Alpha").assertIsDisplayed()
-        composeRule.onNodeWithText("Bravo").assertDoesNotExist()
+        browser.assertTextDisplayed("1 Alpha")
+        browser.assertTextDoesNotExist("Bravo")
     }
 
     @Test
@@ -406,7 +369,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
+        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
         awaitMore()
@@ -414,7 +377,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.delete_confirm_title))
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
+        dialog.clickButton(str(R.string.confirm_cancel))
 
         awaitGone(str(R.string.delete_confirm_title))
         assertEquals("cancelling must not delete the bookmark", 1, bookmarkCount())

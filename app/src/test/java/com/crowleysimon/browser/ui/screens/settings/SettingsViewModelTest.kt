@@ -1,6 +1,5 @@
 package com.crowleysimon.browser.ui.screens.settings
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -11,6 +10,7 @@ import com.crowleysimon.browser.block.BlocklistLoader
 import com.crowleysimon.browser.block.BlocklistStatus
 import com.crowleysimon.browser.block.BlocklistUpdater
 import com.crowleysimon.browser.settings.SettingsStore
+import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.SearchEngine
@@ -47,7 +47,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34])
 class SettingsViewModelTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = LegacyScreenTestHarness()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(testDispatcher + SupervisorJob())

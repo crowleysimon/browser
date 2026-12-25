@@ -6,15 +6,10 @@ import android.view.KeyEvent
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.TestRequest
 import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.browse.BrowseErrorHistoryFlowRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -41,24 +36,26 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class BrowseErrorHistoryFlowTest : FlowTestBase() {
 
+    private val browseErrors = BrowseErrorHistoryFlowRobot(browser)
+
     private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity {
+        browser.onActivity {
             it.onBackPressedDispatcher.onBackPressed()
         }
-        composeRule.waitForIdle()
+        browser.waitForIdle()
     }
 
     private fun openViaAddress(domain: String): WebView {
         awaitText(str(R.string.app_name))
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput(domain)
-        composeRule.waitForIdle()
+        browser.enterTextIntoField(domain)
+        browser.waitForIdle()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         val expectedUrl = "https://$domain"
         assertTop(Screen.Browse(expectedUrl))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(expectedUrl).assertIsDisplayed()
+        val webView = browser.activity.liveWebView()
+        browser.assertTextDisplayed(expectedUrl)
         return webView
     }
 
@@ -67,7 +64,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
     private fun awaitCondition(what: String, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (predicate()) return
             Thread.sleep(20)
         }
@@ -86,7 +83,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         val url = "https://flaky.example"
 
         // Load fails, then Android still delivers onPageFinished for the error page.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webViewClient.onReceivedError(webView, TestRequest(url), null)
             webView.webViewClient.onPageFinished(webView, url)
         }
@@ -99,7 +96,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         // Retry with OK, then deliver a real title and page finish.
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitGone(str(R.string.browse_error_retry_hint))
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webChromeClient?.onReceivedTitle(webView, "Recovered Page")
             webView.webViewClient.onPageFinished(webView, url)
         }
@@ -127,27 +124,26 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         )
 
         // Sub-frame 503 must not replace the page with an error pane.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webViewClient.onReceivedHttpError(
                 webView,
                 TestRequest("https://cdn.status.example/widget", mainFrame = false),
                 response503,
             )
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
-            .assertDoesNotExist()
+        browser.waitForIdle()
+        browser.assertTextDoesNotExist(str(R.string.browse_error_title), substring = true)
 
         // Main-frame 503 shows the error pane with the HTTP status description.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webViewClient.onReceivedHttpError(
                 webView,
                 TestRequest(url, mainFrame = true),
                 response503,
             )
         }
-        composeRule.waitUntilExactlyOneExists(hasText("HTTP 503", substring = true), 5_000)
-        composeRule.onNodeWithText(str(R.string.browse_error_retry_hint)).assertIsDisplayed()
+        browseErrors.awaitErrorDetail("HTTP 503")
+        browser.assertTextDisplayed(str(R.string.browse_error_retry_hint))
     }
 
     @Test
@@ -161,7 +157,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         val badUrl = "https://badcert.example"
 
         // Simulate Android firing onPageFinished before onReceivedSslError.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webViewClient.onPageFinished(webView, badUrl)
         }
         awaitCondition("initial visit recorded before SSL error") {
@@ -171,10 +167,10 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         val cert = SslCertificate("CN=badcert.example", "CN=TestCA", Date(0), Date(1_000_000L))
         val sslError = SslError(SslError.SSL_UNTRUSTED, cert, badUrl)
         val handler = constructSslErrorHandler()
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.webViewClient.onReceivedSslError(webView, handler, sslError)
         }
-        composeRule.waitUntilExactlyOneExists(hasText("SSL error", substring = true), 5_000)
+        browseErrors.awaitErrorDetail("SSL error")
 
         // The bad-cert visit is retracted, while the earlier valid visit remains.
         awaitCondition("bad-cert visit retracted") {
@@ -190,7 +186,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         val secondUrl = "https://second.example/next"
 
         // First page reports its title and finishes.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.loadUrl(firstUrl)
             webView.webChromeClient?.onReceivedTitle(webView, "First Title")
             webView.webViewClient.onPageFinished(webView, firstUrl)
@@ -200,7 +196,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         }
 
         // In-page navigation finishes on secondUrl BEFORE any title arrives for it.
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             webView.loadUrl(secondUrl)
             webView.webViewClient.onPageFinished(webView, secondUrl)
         }
@@ -244,7 +240,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         // Robolectric (see DialogKeysFlowTest), so the dialog button is clicked.
         key(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.delete_confirm_title))
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).performClick()
+        dialog.clickButton(str(R.string.delete_confirm_button))
         awaitGone("1 Alpha Saved")
         awaitText("1 Beta Saved")
 
@@ -260,6 +256,6 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText("1 Beta Saved")
-        composeRule.onNodeWithText("Alpha Saved", substring = true).assertDoesNotExist()
+        browser.assertTextDoesNotExist("Alpha Saved", substring = true)
     }
 }

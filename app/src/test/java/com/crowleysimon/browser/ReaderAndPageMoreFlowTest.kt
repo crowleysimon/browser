@@ -3,13 +3,11 @@ package com.crowleysimon.browser
 import android.content.Intent
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.TestRequest
-import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.readerandpagemore.ReaderAndPageMoreFlowRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -19,10 +17,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +34,8 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class ReaderAndPageMoreFlowTest : FlowTestBase() {
 
+    private val reader = ReaderAndPageMoreFlowRobot(browser)
+
     @Inject
     lateinit var settings: SettingsStore
 
@@ -50,12 +48,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         .put("textContent", "x".repeat(ReaderEngine.MIN_TEXT_LENGTH + 40))
         .toString()
 
-    private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity {
-            it.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
-    }
+    private fun pressBack() = reader.pressBack()
 
     private fun openPage(): WebView {
         history(page, "Essay", 1_000L)
@@ -64,14 +57,14 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val webView = reader.liveWebView()
+        browser.assertTextDisplayed(page)
         return webView
     }
 
     private fun enterReader(webView: WebView) {
         key(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
+        reader.waitForReaderExtraction()
         val shadow = shadowOf(webView)
         assertTrue(
             "* must evaluate Readability extraction",
@@ -79,21 +72,14 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         )
         val callback = shadow.lastEvaluatedJavascriptCallback
         assertNotNull(callback)
-        composeRule.runOnUiThread { callback!!.onReceiveValue(JSONObject.quote(articleJson)) }
+        reader.deliverReaderResult(callback, articleJson)
         awaitCondition("reader template load") {
             shadowOf(webView).lastLoadDataWithBaseURL != null
         }
     }
 
-    private fun awaitCondition(what: String, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            if (predicate()) return
-            Thread.sleep(20)
-        }
-        fail("timed out waiting for: $what")
-    }
+    private fun awaitCondition(what: String, predicate: () -> Boolean) =
+        reader.awaitCondition(what, predicate)
 
     @Test
     fun nightModeToggleInReaderReRendersDarkAndLightTemplateAndPersists() {
@@ -144,7 +130,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         assertNotNull("bookmark must be saved to Room", saved)
         assertEquals(page, saved!!.url)
         // Hint bar still shows "Web" (meaning Reader mode is still active).
-        composeRule.onNodeWithText(str(R.string.hint_web)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_web))
     }
 
     @Test
@@ -152,47 +138,41 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         val webView = openPage()
 
         // In WEB mode, 8 reloads the current URL.
-        composeRule.runOnUiThread { webView.loadUrl("https://marker.invalid/") }
-        composeRule.waitForIdle()
+        reader.loadUrlAndSettle(webView, "https://marker.invalid/")
         key(KeyEvent.KEYCODE_8)
         awaitCondition("web mode reload") { shadowOf(webView).lastLoadedUrl == page }
 
         // In READER mode, 8 must NOT reload the raw page or exit Reader.
         enterReader(webView)
-        composeRule.runOnUiThread { webView.loadUrl("https://marker.invalid/") }
-        composeRule.waitForIdle()
+        reader.loadUrlAndSettle(webView, "https://marker.invalid/")
         key(KeyEvent.KEYCODE_8)
-        composeRule.waitForIdle()
+        reader.settleAfterIgnoredReload()
 
         assertEquals(
             "8 in Reader mode must not trigger a raw WebView reload",
             "https://marker.invalid/",
             shadowOf(webView).lastLoadedUrl,
         )
-        composeRule.onNodeWithText(str(R.string.hint_web)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_web))
     }
 
     @Test
     fun pageMoreInWebModeSharesPageAndReturningFromPageMorePreservesReaderMode() {
         val webView = openPage()
-        composeRule.runOnUiThread {
-            webView.webChromeClient?.onReceivedTitle(webView, "Essay Title")
-        }
-        composeRule.waitForIdle()
+        reader.receiveTitle(webView, "Essay Title")
 
         // In WEB mode, `7` opens PageMore with Share page, without Save article.
         key(KeyEvent.KEYCODE_7)
         assertTop(Screen.PageMore)
         awaitText(str(R.string.page_more_title))
-        composeRule.onNodeWithText("1 ${str(R.string.page_more_share_page)}").assertIsDisplayed()
-        composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.page_more_save_article), substring = true)
-            .assertDoesNotExist()
+        browser.assertTextDisplayed("1 ${str(R.string.page_more_share_page)}")
+        browser.assertTextDisplayed("2 ${str(R.string.settings_title)}")
+        browser.assertTextDoesNotExist(str(R.string.page_more_save_article), substring = true)
 
         // Pressing `1` launches the share chooser and pops back to Browse.
         key(KeyEvent.KEYCODE_1)
         assertTop(Screen.Browse(page))
-        val chooser = shadowOf(composeRule.activity).nextStartedActivity
+        val chooser = reader.nextStartedActivity()
         assertNotNull("Share page must start a chooser intent", chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         val inner = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
@@ -202,16 +182,16 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         assertEquals(page, inner.getStringExtra(Intent.EXTRA_TEXT))
 
         // Enter Reader mode, push PageMore, press Back -> Reader mode survives.
-        val liveAfterPop = composeRule.activity.liveWebView()
+        val liveAfterPop = reader.liveWebView()
         enterReader(liveAfterPop)
         key(KeyEvent.KEYCODE_7)
         assertTop(Screen.PageMore)
         awaitText(str(R.string.page_more_title))
-        composeRule.onNodeWithText("2 ${str(R.string.page_more_save_article)}").assertIsDisplayed()
+        browser.assertTextDisplayed("2 ${str(R.string.page_more_save_article)}")
 
         pressBack()
         assertTop(Screen.Browse(page))
-        composeRule.onNodeWithText(str(R.string.hint_web)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_web))
     }
 
     @Test
@@ -220,7 +200,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_7)
         assertTop(Screen.PageMore)
         awaitText(str(R.string.page_more_title))
-        composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
+        browser.assertTextDisplayed("2 ${str(R.string.settings_title)}")
 
         key(KeyEvent.KEYCODE_2)
 
@@ -233,10 +213,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
     @Test
     fun pageMoreListsNamedAndUnnamedDiscoveredFeedsAndSubscribesViaDigit() {
         val webView = openPage()
-        composeRule.runOnUiThread {
-            webView.webViewClient.onPageFinished(webView, page)
-        }
-        composeRule.waitForIdle()
+        reader.receivePageFinished(webView, page)
 
         val feedsJson = JSONArray()
             .put(
@@ -254,10 +231,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
             .toString()
         val feedCallback = shadowOf(webView).lastEvaluatedJavascriptCallback
         assertNotNull("page finish must evaluate FeedDiscovery", feedCallback)
-        composeRule.runOnUiThread {
-            feedCallback!!.onReceiveValue(JSONObject.quote(feedsJson))
-        }
-        composeRule.waitForIdle()
+        reader.deliverFeedDiscovery(feedCallback, feedsJson)
 
         // Status strip advertises the discovered feeds.
         awaitText("2 feeds found — press 7")
@@ -265,13 +239,13 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_7)
         assertTop(Screen.PageMore)
         awaitText(str(R.string.page_more_title))
-        composeRule.onNodeWithText("2 Subscribe: Tech RSS").assertIsDisplayed()
-        composeRule.onNodeWithText("3 ${str(R.string.page_more_subscribe_feed)}").assertIsDisplayed()
+        browser.assertTextDisplayed("2 Subscribe: Tech RSS")
+        browser.assertTextDisplayed("3 ${str(R.string.page_more_subscribe_feed)}")
 
         // Pressing 3 subscribes to the unnamed Atom feed and pops PageMore.
         key(KeyEvent.KEYCODE_3)
         assertTop(Screen.Browse(page))
-        val chooser = shadowOf(composeRule.activity).nextStartedActivity
+        val chooser = reader.nextStartedActivity()
         assertNotNull("Subscribe to feed must start a chooser intent", chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     }
@@ -281,17 +255,11 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         val webView = openPage()
 
         // Trigger a main-frame load error.
-        composeRule.runOnUiThread {
-            webView.webViewClient.onReceivedError(webView, TestRequest(page), null)
-        }
+        reader.receiveMainFrameError(webView, TestRequest(page))
         awaitText(str(R.string.browse_error_retry_hint))
 
         // Park markers on the WebView so any accidental JS eval or reload is visible.
-        composeRule.runOnUiThread {
-            webView.evaluateJavascript("marker", null)
-            webView.loadUrl("https://marker.invalid/")
-        }
-        composeRule.waitForIdle()
+        reader.parkErrorPaneMarkers(webView)
 
         // `*` (Reader), `2` (Bookmark), `5` (Links), `8` (Reload) must all be blocked.
         key(KeyEvent.KEYCODE_STAR)

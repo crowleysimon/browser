@@ -2,11 +2,6 @@ package com.crowleysimon.browser
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.browser.block.BlocklistLoader
 import com.crowleysimon.browser.block.BlocklistRules
@@ -15,6 +10,7 @@ import com.crowleysimon.browser.net.HttpDefaults
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.BlocklistEndpoint
 import com.crowleysimon.browser.testing.FlowTestBase
+import com.crowleysimon.browser.testing.robots.flow.blocklist.BlocklistRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.io.File
@@ -48,6 +44,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class BlocklistFlowTest : FlowTestBase() {
+
+    private val blocklist = BlocklistRobot(browser)
 
     @Inject
     lateinit var settings: SettingsStore
@@ -107,8 +105,7 @@ class BlocklistFlowTest : FlowTestBase() {
         awaitText(str(R.string.settings_title))
         // Rows: 0 engine, 1 text zoom, 2 page zoom, 3 blocking, 4 update blocklist.
         repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        composeRule.onNodeWithText("5 ${str(R.string.settings_update_blocklist)}")
-            .assertIsDisplayed()
+        blocklist.assertUpdateRowDisplayed("5 ${str(R.string.settings_update_blocklist)}")
     }
 
     @Test
@@ -120,14 +117,8 @@ class BlocklistFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         // The row's detail line changes from "Never updated" to a date.
-        composeRule.waitUntil(
-            5_000,
-        ) {
-            composeRule.onAllNodesWithText("Updated ", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(str(R.string.settings_blocklist_never))
-            .assertDoesNotExist()
+        blocklist.awaitUpdated()
+        browser.assertTextDoesNotExist(str(R.string.settings_blocklist_never))
         // And the store behind the screen is stamped, which is the assertion
         // that matters: it proves the ViewModel's write path ran, not just a
         // recomposition.
@@ -140,18 +131,13 @@ class BlocklistFlowTest : FlowTestBase() {
         openUpdateRow()
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntil(
-            5_000,
-        ) {
-            composeRule.onAllNodesWithText("Updated ", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        blocklist.awaitUpdated()
 
         assertEquals(1, server.requestCount)
         val recorded = server.takeRequest()
         assertEquals(
             "the blocklist fetch must identify the app, as HttpDefaults promises",
-            HttpDefaults.userAgent(composeRule.activity),
+            HttpDefaults.userAgent(browser.activity),
             recorded.getHeader("User-Agent"),
         )
         assertEquals("/ads.txt", recorded.path)
@@ -168,13 +154,9 @@ class BlocklistFlowTest : FlowTestBase() {
 
         // The real updater refuses HTML (an ad-blocker list is not a page), so
         // the screen says so and the store is not stamped.
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.settings_blocklist_failed)),
-            5_000,
-        )
+        blocklist.awaitFailure(str(R.string.settings_blocklist_failed))
         assertNull(runBlocking { settings.blocklistUpdatedAt.first() })
-        composeRule.onNodeWithText(str(R.string.settings_blocklist_never))
-            .assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.settings_blocklist_never))
     }
 
     @Test
@@ -186,10 +168,7 @@ class BlocklistFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.settings_blocklist_failed)),
-            5_000,
-        )
+        blocklist.awaitFailure(str(R.string.settings_blocklist_failed))
         assertNull(runBlocking { settings.blocklistUpdatedAt.first() })
     }
 
@@ -200,10 +179,7 @@ class BlocklistFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.settings_blocklist_failed)),
-            5_000,
-        )
+        blocklist.awaitFailure(str(R.string.settings_blocklist_failed))
         assertNull(runBlocking { settings.blocklistUpdatedAt.first() })
     }
 
@@ -214,12 +190,7 @@ class BlocklistFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntil(
-            5_000,
-        ) {
-            composeRule.onAllNodesWithText("Updated ", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        blocklist.awaitUpdated()
         // And the file really landed, which is what the loader will read next.
         val written = blocklistFile()
         assertTrue("the updater must write $written", written.exists())
@@ -241,7 +212,7 @@ class BlocklistFlowTest : FlowTestBase() {
         // The updater renamed the file into the path the real loader reads and
         // called load(); the shared set the WebView client consults must now be
         // the downloaded list, not the bundled one.
-        composeRule.waitUntil(5_000) { "ads.example" in blocklistState.hosts }
+        browser.waitUntil(5_000) { "ads.example" in blocklistState.hosts }
         assertTrue("track.example" in blocklistState.hosts)
         assertTrue("pixel.example" in blocklistState.hosts)
         assertFalse(

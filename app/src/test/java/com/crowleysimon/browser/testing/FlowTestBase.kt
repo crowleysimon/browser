@@ -2,12 +2,9 @@ package com.crowleysimon.browser.testing
 
 import android.app.Activity
 import android.view.KeyEvent
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.test.ext.junit.rules.ActivityScenarioRule
-import com.crowleysimon.browser.MainActivity
+import com.crowleysimon.browser.testing.robots.flow.BrowserFlowRobot
+import com.crowleysimon.browser.testing.robots.flow.FlowDialogRobot
+import com.crowleysimon.browser.testing.robots.flow.FlowHintBarRobot
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.BrowserDatabase
 import com.crowleysimon.browser.data.HistoryEntity
@@ -40,7 +37,10 @@ abstract class FlowTestBase {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val browser = BrowserFlowRobot()
+
+    protected val hints = FlowHintBarRobot(browser)
+    protected val dialog = FlowDialogRobot(browser)
 
     @Inject
     lateinit var database: BrowserDatabase
@@ -59,21 +59,21 @@ abstract class FlowTestBase {
 
     // ------------------------------------------------------------- helpers
 
-    fun str(id: Int): String = composeRule.activity.getString(id)
+    fun str(id: Int): String = browser.activity.getString(id)
 
     /** One press, through the real `Activity.dispatchKeyEvent`. */
     fun key(keyCode: Int, repeatCount: Int = 0) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode, repeatCount) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { browser.activity.dispatchKey(keyCode, repeatCount) }
+        browser.waitForIdle()
     }
 
     /** [key], returning whether the app consumed the press. */
     fun keyConsumed(keyCode: Int, repeatCount: Int = 0): Boolean {
         var consumed = false
-        composeRule.runOnUiThread {
-            consumed = composeRule.activity.dispatchKey(keyCode, repeatCount)
+        browser.runOnUiThread {
+            consumed = browser.activity.dispatchKey(keyCode, repeatCount)
         }
-        composeRule.waitForIdle()
+        browser.waitForIdle()
         return consumed
     }
 
@@ -111,11 +111,11 @@ abstract class FlowTestBase {
      * Home's `*` hint label (`hint_more`), and the wait was satisfied on Home.
      */
     fun awaitText(text: String, timeoutMillis: Long = 5_000) {
-        composeRule.waitUntilExactlyOneExists(hasText(text), timeoutMillis)
+        browser.awaitText(text, timeoutMillis)
     }
 
     fun awaitGone(text: String, timeoutMillis: Long = 5_000) {
-        composeRule.waitUntilDoesNotExist(hasText(text), timeoutMillis)
+        browser.awaitGone(text, timeoutMillis)
     }
 
     /**
@@ -132,13 +132,13 @@ abstract class FlowTestBase {
      */
     fun held(keyCode: Int, repeats: Int = 3) {
         for (repeat in 0..repeats) {
-            composeRule.runOnUiThread {
-                composeRule.activity.dispatchKeyDown(keyCode, repeat)
+            browser.runOnUiThread {
+                browser.activity.dispatchKeyDown(keyCode, repeat)
             }
-            composeRule.waitForIdle()
+            browser.waitForIdle()
         }
-        composeRule.runOnUiThread { composeRule.activity.dispatchKeyUp(keyCode, repeats) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { browser.activity.dispatchKeyUp(keyCode, repeats) }
+        browser.waitForIdle()
     }
 
     /**
@@ -146,15 +146,5 @@ abstract class FlowTestBase {
      * "is the keypad live on this screen", which is what a focus regression
      * shows up as: a rendered screen where every D-pad key does nothing.
      */
-    fun somethingIsFocused(): Boolean {
-        var focused = false
-        fun walk(node: SemanticsNode) {
-            if (node.config.asSequence().any { (k, v) -> k.name == "Focused" && v == true }) {
-                focused = true
-            }
-            node.children.forEach(::walk)
-        }
-        walk(composeRule.onRoot().fetchSemanticsNode())
-        return focused
-    }
+    fun somethingIsFocused(): Boolean = browser.somethingIsFocused()
 }

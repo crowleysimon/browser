@@ -1,27 +1,9 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextInputSelection
-import androidx.compose.ui.text.TextRange
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
+import com.crowleysimon.browser.testing.robots.flow.address.AddressFlowRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -30,7 +12,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +30,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class AddressFlowTest : FlowTestBase() {
+
+    private val address = AddressFlowRobot(browser)
 
     @Inject
     lateinit var settings: SettingsStore
@@ -69,68 +52,21 @@ class AddressFlowTest : FlowTestBase() {
      * rather than what was typed. `HomeNavigationFlowTest` synchronises the same
      * way by awaiting the suggestion it expects to see.
      */
-    private fun type(text: String) {
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
-        composeRule.waitForIdle()
-    }
+    private fun type(text: String) = address.type(text)
 
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
-
-    /**
-     * Sends a key down the path the platform uses BEFORE the IME: ViewRootImpl
-     * hands the event to the focused view's `dispatchKeyEventPreIme`, and only
-     * then does Traditional T9 see it. Normal `Activity.dispatchKeyEvent` is
-     * the post-IME path, so it cannot model an IME that consumes Down.
-     */
-    private fun dispatchBeforeIme(keyCode: Int) {
-        composeRule.runOnUiThread {
-            val decor = composeRule.activity.window.decorView
-            val composeView = findView(decor, "androidx.compose.ui.platform.AndroidComposeView")
-                ?: error("Compose view not found")
-            composeView.requestFocus()
-        }
-        // Let any focus invalidation from taking Android focus settle before
-        // asking Compose's focus owner to intercept the key.
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            val decor = composeRule.activity.window.decorView
-            val composeView = findView(decor, "androidx.compose.ui.platform.AndroidComposeView")
-                ?: error("Compose view not found")
-            composeView.dispatchKeyEventPreIme(
-                KeyEvent(KeyEvent.ACTION_DOWN, keyCode),
-            )
-        }
-        composeRule.waitForIdle()
-    }
-
-    private fun findView(root: View, className: String): View? {
-        if (root.javaClass.name == className) return root
-        if (root is ViewGroup) {
-            for (index in 0 until root.childCount) {
-                findView(root.getChildAt(index), className)?.let { return it }
-            }
-        }
-        return null
-    }
 
     /**
      * `MainActivity`'s pound handler reads the current value and writes the
      * opposite from `lifecycleScope`, so the store settles a frame or two after
      * the key. Poll from the TEST thread, pumping the looper between reads: a
-     * `composeRule.waitUntil` would run the condition on the UI thread, and this
+     * `ComposeTestRule.waitUntil` would run the condition on the UI thread, and this
      * read is a `runBlocking` on a DataStore flow — blocking the very coroutine
      * that has to do the write.
      */
     private fun nightIsOn(): Boolean = runBlocking { settings.nightMode.first() }
 
-    private fun awaitNight(expected: Boolean) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (nightIsOn() == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals("night mode never reached $expected", expected, nightIsOn())
-    }
+    private fun awaitNight(expected: Boolean) = address.awaitNight(expected, ::nightIsOn)
 
     // ------------------------------------------------------------ url shapes
 
@@ -314,13 +250,13 @@ class AddressFlowTest : FlowTestBase() {
         // The bar reopens on an empty field: the activity-scoped ViewModel
         // must not leak the previous query back in.
         openAddress()
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+        browser.assertFieldText("")
 
         // A fresh query is exactly what was typed. With the stale text still
         // in the field and the caret at position 0, the input would splice
         // into it and fuse the hosts.
         type("two.example")
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("two.example")
+        browser.assertFieldText("two.example")
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://two.example"))
@@ -338,15 +274,14 @@ class AddressFlowTest : FlowTestBase() {
         type("example.com")
         awaitText("https://example.com")
 
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        address.recreateActivity()
 
         // A uiMode/configuration recreation rebuilds the composition but keeps
         // the activity-scoped ViewModel; the typed query and its primary row
         // must still be there, with the field focused again for typing.
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("example.com")
+        browser.assertFieldText("example.com")
         awaitText("https://example.com")
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
 
         // Reopening after leaving is still a fresh entry, not a restoration.
         // The first Back dismisses the IME and releases the field; the second
@@ -355,7 +290,7 @@ class AddressFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.app_name))
         openAddress()
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+        browser.assertFieldText("")
     }
 
     @Test
@@ -372,8 +307,8 @@ class AddressFlowTest : FlowTestBase() {
         // selection on row 2, so the pop carries index 1.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNodeWithText("Latest news two").assertIsSelected()
+        browser.assertFieldNotFocused()
+        browser.assertTextSelected("Latest news two")
 
         // Focus is on the list, so this Back is BrowserRoot's and pops.
         key(KeyEvent.KEYCODE_BACK)
@@ -387,8 +322,8 @@ class AddressFlowTest : FlowTestBase() {
         // The bar is a transient entry screen (guidelines §1): a fresh push
         // re-seeds to row 1, so the first ▼ cannot land on the row the
         // previous visit left focused — the stale-index case.
-        composeRule.onNodeWithText("Latest news one").assertIsSelected()
-        composeRule.onNodeWithText("Latest news two").assertIsNotSelected()
+        browser.assertTextSelected("Latest news one")
+        browser.assertTextNotSelected("Latest news two")
     }
 
     // ------------------------------------------------------------- the IME gate
@@ -411,9 +346,7 @@ class AddressFlowTest : FlowTestBase() {
 
         // Pump the looper so any write the key *should* have caused would have
         // happened, then assert it did not.
-        composeRule.waitForIdle()
-        Thread.sleep(200)
-        composeRule.waitForIdle()
+        address.settleAfterPound()
 
         assertFalse(
             "a # typed into the bar must not toggle night mode",
@@ -453,10 +386,10 @@ class AddressFlowTest : FlowTestBase() {
         // Focus starts in the field. With no suggestions there is nothing for
         // the D-pad to move to, so the bar offers the app-owned Hide keyboard
         // action rather than advertising Back as the keyboard key.
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
-        composeRule.onNodeWithText("Hide keyboard").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Suggestions").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Back").assertCountEquals(0)
+        browser.assertFieldFocused()
+        browser.assertTextDisplayed("Hide keyboard")
+        browser.assertTextsDoNotExist("Suggestions")
+        browser.assertTextsDoNotExist("Back")
 
         // On device the IME may consume this Back and hide; when the key reaches
         // the screen directly (as here) its handler mirrors that. Either way the
@@ -464,9 +397,9 @@ class AddressFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Suggestions").assertCountEquals(0)
+        browser.assertFieldNotFocused()
+        browser.assertTextsDoNotExist("Hide keyboard")
+        browser.assertTextsDoNotExist("Suggestions")
 
         // With the field released, the next Back is BrowserRoot's.
         key(KeyEvent.KEYCODE_BACK)
@@ -481,7 +414,7 @@ class AddressFlowTest : FlowTestBase() {
         openAddress()
         type("news")
         awaitText("Search for news")
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
 
         key(KeyEvent.KEYCODE_BACK)
 
@@ -489,17 +422,17 @@ class AddressFlowTest : FlowTestBase() {
         // Address, but it must not strand the user: the list owns focus, so
         // its selected row is the visible D-pad target.
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNodeWithText("Search for news").assertIsSelected()
+        browser.assertFieldNotFocused()
+        browser.assertTextSelected("Search for news")
 
         // And the bar describes that state instead of going blank.
-        composeRule.onNodeWithTag("hint-OK").assertIsDisplayed()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-▲").assertIsDisplayed()
+        address.assertHintTagDisplayed("hint-OK")
+        browser.assertTextDisplayed("Open")
+        address.assertHintTagDisplayed("hint-▲")
         // Literal on purpose: this test is the proof for the change.
-        composeRule.onNodeWithText("Field").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-Back").assertIsDisplayed()
-        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        browser.assertTextDisplayed("Field")
+        address.assertHintTagDisplayed("hint-Back")
+        browser.assertTextDisplayed("Close")
     }
 
     @Test
@@ -510,17 +443,16 @@ class AddressFlowTest : FlowTestBase() {
         // No history or bookmarks: the empty field has no suggestion rows for
         // ▼ to move to, so the chip is the app-owned way out and must say so.
         // Back must not be advertised while the field still owns the keyboard.
-        composeRule.onNodeWithTag("hint-▼").assertIsDisplayed()
-        composeRule.onNodeWithText("Hide keyboard").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Back").assertCountEquals(0)
+        address.assertHintTagDisplayed("hint-▼")
+        browser.assertTextDisplayed("Hide keyboard")
+        browser.assertTextsDoNotExist("Back")
 
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        composeRule.waitForIdle()
+        address.clickEmptyFieldDownHint()
 
         // Hiding the keyboard is not an edit: the empty query is still the
         // query, and the field has released Back to the screen.
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+        browser.assertFieldNotFocused()
+        browser.assertFieldText("")
 
         key(KeyEvent.KEYCODE_BACK)
 
@@ -536,8 +468,8 @@ class AddressFlowTest : FlowTestBase() {
         // No history or bookmarks: the empty field has no suggestion rows for
         // ▼ to move to, so the bar advertises the app-owned Hide keyboard
         // action instead.
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
-        composeRule.onNodeWithText("Hide keyboard").assertIsDisplayed()
+        browser.assertFieldFocused()
+        browser.assertTextDisplayed("Hide keyboard")
 
         // The keycap is a D-pad key. Down on the empty field must perform the
         // action the bar names, not fall through to the IME and leave the
@@ -545,47 +477,47 @@ class AddressFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
+        browser.assertFieldNotFocused()
+        browser.assertTextsDoNotExist("Hide keyboard")
     }
 
     @Test
     fun downOnTheEmptyFieldHandsFocusToTheResultsSurface() {
         awaitText(str(R.string.app_name))
         openAddress()
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
-        composeRule.onNodeWithText("Hide keyboard").assertIsDisplayed()
+        browser.assertFieldFocused()
+        browser.assertTextDisplayed("Hide keyboard")
 
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
+        browser.assertFieldNotFocused()
+        browser.assertTextsDoNotExist("Hide keyboard")
 
         // The release must move focus to the results surface, not clear the
         // focus owner. A cleared owner lets Android's root focus restore
         // re-enter Compose and pick the text field again on a real device,
         // which leaves the IME up and this advertised exit dead.
-        composeRule.onNodeWithTag("address-results").assertIsFocused()
+        address.assertResultsFocused()
     }
 
     @Test
     fun downOnTheEmptyFieldHidesTheKeyboardBeforeTheImeSeesIt() {
         awaitText(str(R.string.app_name))
         openAddress()
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
-        composeRule.onNodeWithText("Hide keyboard").assertIsDisplayed()
+        browser.assertFieldFocused()
+        browser.assertTextDisplayed("Hide keyboard")
 
         // Traditional T9 consumes Down for its candidate strip in the IME
         // stage, so on the reference handset the field only sees it on the
         // pre-IME path. The empty field must release focus there too, or the
         // only advertised keyboard exit is dead on a no-touch device.
-        dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_DOWN)
+        address.dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_DOWN)
 
         assertTop(Screen.Address)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
-        composeRule.onNodeWithTag("address-results").assertIsFocused()
+        browser.assertFieldNotFocused()
+        browser.assertTextsDoNotExist("Hide keyboard")
+        address.assertResultsFocused()
     }
 
     // -------------------------------------------------- field-focused actions
@@ -599,16 +531,15 @@ class AddressFlowTest : FlowTestBase() {
         // Probe 0049: the T9 IME's Delete moved the caret to the start and
         // left "123" in the field. Model that state, then press Delete; the
         // key must erase a character rather than be left to the IME.
-        composeRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
-        composeRule.waitForIdle()
+        address.selectFieldTextAtStart()
         repeat(3) { key(KeyEvent.KEYCODE_DEL) }
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+        browser.assertFieldText("")
 
         // Forward Delete at the end is the same key family, and the field's
         // own handler is a no-op there; the screen must erase it itself.
         type("456")
         repeat(3) { key(KeyEvent.KEYCODE_FORWARD_DEL) }
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
+        browser.assertFieldText("")
     }
 
     @Test
@@ -636,13 +567,13 @@ class AddressFlowTest : FlowTestBase() {
         openAddress()
         awaitText("I at DuckDuckGo")
 
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         assertTop(Screen.Address)
         assertEquals(2, stackSize())
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
     }
 
     @Test
@@ -663,8 +594,8 @@ class AddressFlowTest : FlowTestBase() {
         // returns focus without resetting that selection.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).performClick()
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.setupTextFieldInput()
+        browser.assertFieldFocused()
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -683,7 +614,7 @@ class AddressFlowTest : FlowTestBase() {
         // second OK reaches KeyboardActions.onGo. Dispatch OK on the pre-IME
         // path the platform uses before the IME sees it: one press must submit
         // the typed query and reach Browse, not leave the bar up.
-        dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_CENTER)
+        address.dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_CENTER)
 
         assertTop(Screen.Browse("https://html.duckduckgo.com/html/?q=Hell"))
         assertEquals("the spent bar must not stay under the page", 2, stackSize())
@@ -696,16 +627,16 @@ class AddressFlowTest : FlowTestBase() {
         openAddress()
         type("news")
         awaitText("Search for news")
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
 
         // Probe 0019/0031: Traditional T9 consumes Down for its candidate
         // strip in the IME stage, so the field's normal onPreviewKeyEvent never
         // runs. Dispatch on the pre-IME path the platform actually uses and
         // require the same move into row 1 that the hint bar promises.
-        dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_DOWN)
+        address.dispatchBeforeIme(KeyEvent.KEYCODE_DPAD_DOWN)
 
-        composeRule.onNodeWithText("Search for news").assertIsSelected()
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        browser.assertTextSelected("Search for news")
+        browser.assertFieldNotFocused()
     }
 
     @Test
@@ -721,14 +652,12 @@ class AddressFlowTest : FlowTestBase() {
 
         // Focus is the outcome the row claims: the IME's field is the owner
         // again, so the gate closes with it.
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.assertFieldFocused()
 
         // The gate is the observable consequence: a `#` now belongs to the
         // field, not the app-wide night toggle.
         key(KeyEvent.KEYCODE_POUND)
-        composeRule.waitForIdle()
-        Thread.sleep(200)
-        composeRule.waitForIdle()
+        address.settleAfterPound()
         assertFalse("a # after Up must be text again, not night mode", nightIsOn())
     }
 
@@ -746,15 +675,15 @@ class AddressFlowTest : FlowTestBase() {
         // has more rows below, its bar must not keep promising Field for Up.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithTag("hint-▲").assertDoesNotExist()
+        address.assertHintTagDoesNotExist("hint-▲")
 
         key(KeyEvent.KEYCODE_DPAD_UP)
 
         // Up steps back to row 1 instead of abandoning the list for the field,
         // even though three history rows matched below it.
-        composeRule.onNodeWithText("Search for news").assertIsSelected()
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNodeWithTag("hint-▲").assertIsDisplayed()
+        browser.assertTextSelected("Search for news")
+        browser.assertFieldNotFocused()
+        address.assertHintTagDisplayed("hint-▲")
     }
 
     @Test
@@ -765,7 +694,7 @@ class AddressFlowTest : FlowTestBase() {
 
         // The system IME's Go button (T9 action key on hardware) must reach
         // the same activate() closure as OK: `KeyboardActions(onGo = ...)`.
-        composeRule.onNode(hasSetTextAction()).performImeAction()
+        browser.submitField()
 
         assertTop(Screen.Browse("https://example.com"))
     }
@@ -875,7 +804,7 @@ class AddressFlowTest : FlowTestBase() {
 
         // Back from a page opened off a list returns to that list, not Home.
         awaitText(str(R.string.bookmarks_title))
-        composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Saved page")
     }
 
     private fun openBookmarks() {
@@ -886,9 +815,7 @@ class AddressFlowTest : FlowTestBase() {
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.bookmarks_title))
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
+        address.awaitFirstListRow()
     }
 
     private fun openHistory() {
@@ -900,8 +827,6 @@ class AddressFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.history_title))
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
+        address.awaitFirstListRow()
     }
 }

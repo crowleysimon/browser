@@ -5,14 +5,7 @@ import android.view.KeyEvent
 import android.webkit.ValueCallback
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextInput
+import com.crowleysimon.browser.testing.robots.flow.reader.ReaderFlowRobot
 import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.FlowTestBase
@@ -54,6 +47,8 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class ReaderFlowTest : FlowTestBase() {
 
+    private val reader = ReaderFlowRobot(browser)
+
     private val page = "https://one.example/"
 
     private val articleJson: String = JSONObject()
@@ -71,8 +66,8 @@ class ReaderFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val webView = browser.activity.liveWebView()
+        reader.assertSourcePageDisplayed(page)
         return webView
     }
 
@@ -82,7 +77,7 @@ class ReaderFlowTest : FlowTestBase() {
      */
     private fun starRunsExtraction(webView: WebView): ValueCallback<String> {
         key(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
+        browser.waitForIdle()
         val shadow = shadowOf(webView)
         assertTrue(
             "pressing * on a page must evaluate the Readability payload",
@@ -98,13 +93,13 @@ class ReaderFlowTest : FlowTestBase() {
         callback: ValueCallback<String>,
         raw: String,
     ) {
-        composeRule.runOnUiThread { callback.onReceiveValue(raw) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { callback.onReceiveValue(raw) }
+        browser.waitForIdle()
     }
 
     private fun awaitReaderLoad(webView: WebView) {
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (shadowOf(webView).lastLoadDataWithBaseURL != null) return
             Thread.sleep(20)
         }
@@ -112,13 +107,13 @@ class ReaderFlowTest : FlowTestBase() {
     }
 
     private fun pageEvent(webView: WebView, block: (WebView) -> Unit) {
-        composeRule.runOnUiThread { block(webView) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { block(webView) }
+        browser.waitForIdle()
     }
 
     private fun awaitLastLoadedUrl(webView: WebView, expected: String) {
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (shadowOf(webView).lastLoadedUrl == expected) return
             Thread.sleep(20)
         }
@@ -238,7 +233,7 @@ class ReaderFlowTest : FlowTestBase() {
         assertEquals("marker", shadowOf(webView).lastEvaluatedJavascript)
 
         key(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
+        browser.waitForIdle()
 
         assertTrue(
             "a failed extraction must not have switched the screen to reader mode",
@@ -272,10 +267,10 @@ class ReaderFlowTest : FlowTestBase() {
         )
         val linkCallback = shadow.lastEvaluatedJavascriptCallback
         assertNotNull("link mode must install the result callback", linkCallback)
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             linkCallback!!.onReceiveValue(JSONObject.quote(JSONArray().put(articleUrl).toString()))
         }
-        composeRule.waitForIdle()
+        browser.waitForIdle()
 
         key(KeyEvent.KEYCODE_1)
         assertEquals(articleUrl, shadowOf(webView).lastLoadedUrl)
@@ -306,9 +301,9 @@ class ReaderFlowTest : FlowTestBase() {
         }
 
         assertTop(Screen.Browse(page))
-        composeRule.onAllNodes(hasTestTag("hint-*") and hasText("Web")).get(0).assertIsDisplayed()
+        reader.assertWebHintDisplayed()
         assertNull(runBlocking { database.historyDao().all().first().firstOrNull { it.url == ReaderDocument.BASE_URL } })
-        composeRule.onAllNodesWithText(ReaderDocument.BASE_URL).assertCountEquals(0)
+        reader.assertReaderOriginAbsent(ReaderDocument.BASE_URL)
 
         // Only an explicit user exit moves back to the source and restores JavaScript.
         key(KeyEvent.KEYCODE_STAR)
@@ -332,11 +327,11 @@ class ReaderFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput("two.example")
-        composeRule.waitForIdle()
+        reader.enterAddress("two.example")
+        browser.waitForIdle()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://two.example"))
-        val currentWebView = composeRule.activity.liveWebView()
+        val currentWebView = browser.activity.liveWebView()
 
         deliver(callback, JSONObject.quote(articleJson))
         assertNull(shadowOf(oldWebView).lastLoadDataWithBaseURL)
@@ -355,7 +350,7 @@ class ReaderFlowTest : FlowTestBase() {
         deliver(callback, JSONObject.quote(articleJson))
 
         assertNull(shadowOf(webView).lastLoadDataWithBaseURL)
-        composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.browse_error_title), substring = true)
         assertTop(Screen.Browse(page))
     }
 

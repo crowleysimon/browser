@@ -1,19 +1,6 @@
 package com.crowleysimon.browser.ui.components
 
-import com.crowleysimon.family.ui.components.DpadList
-
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.browser.testing.robots.v2screens.DpadListRobot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,97 +9,88 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DpadListWrapTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val dpadList = DpadListRobot()
 
     private fun setList(
         items: List<String>,
         wrapUp: Boolean = true,
         selectable: (String) -> Boolean = { true },
     ) {
-        composeRule.setContent {
-            var selected by remember { mutableIntStateOf(0) }
-            DpadList(
-                items = items,
-                keyOf = { it },
-                selectedIndex = selected,
-                onSelectedIndexChange = { selected = it },
-                onConfirm = {},
-                wrapUp = wrapUp,
-                isSelectable = selectable,
-            ) { item, focused ->
-                Text(if (focused) "$item focused" else item)
-            }
-        }
+        dpadList.setWrappingList(items, wrapUp, selectable)
     }
 
-    private fun press(key: Key) {
-        composeRule.onRoot().performKeyInput { pressKey(key) }
+    private fun pressDown() {
+        dpadList.pressDown()
+    }
+
+    private fun pressUp() {
+        dpadList.pressUp()
     }
 
     @Test
     fun `down at the last row wraps to the first`() {
         setList(listOf("a", "b", "c"))
 
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        pressDown()
+        pressDown()
+        pressDown()
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        dpadList.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `up at the first row wraps to the last`() {
         setList(listOf("a", "b", "c"))
 
-        press(Key.DirectionUp)
+        pressUp()
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        dpadList.assertTextDisplayed("c focused")
     }
 
     @Test
     fun `up at the first row does not wrap when wrapUp is false`() {
         setList(listOf("a", "b", "c"), wrapUp = false)
 
-        press(Key.DirectionUp)
+        pressUp()
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
-        composeRule.onNodeWithText("c focused").assertDoesNotExist()
+        dpadList.assertTextDisplayed("a focused")
+        dpadList.assertTextDoesNotExist("c focused")
     }
 
     @Test
     fun `down wraps past a non-selectable last row`() {
         setList(listOf("a", "b", "c"), selectable = { it != "c" })
 
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        pressDown()
+        pressDown()
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        dpadList.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `up wraps past a non-selectable first row`() {
         setList(listOf("a", "b", "c"), selectable = { it != "a" })
 
-        press(Key.DirectionUp)
+        pressUp()
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        dpadList.assertTextDisplayed("c focused")
     }
 
     @Test
     fun `a single row list does not crash on wrap`() {
         setList(listOf("a"))
 
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
+        pressDown()
+        pressUp()
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        dpadList.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `an empty list does not crash on wrap`() {
         setList(emptyList())
 
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
+        pressDown()
+        pressUp()
     }
 }

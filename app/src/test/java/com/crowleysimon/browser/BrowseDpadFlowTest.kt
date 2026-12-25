@@ -2,13 +2,9 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.assertConsumed
-import com.crowleysimon.browser.testing.dispatchKeyDown
-import com.crowleysimon.browser.testing.dispatchKeyUp
-import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.browsedpad.BrowseDpadRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.PageScroll
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -38,6 +34,8 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class BrowseDpadFlowTest : FlowTestBase() {
 
+    private val browseDpad = BrowseDpadRobot(browser)
+
     private val page = "https://one.example/"
 
     /** Home → Recents list → row 1, the production route onto a page. */
@@ -48,8 +46,8 @@ class BrowseDpadFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val webView = browseDpad.liveWebView()
+        browseDpad.assertStatusStripDisplayed(page)
         return webView
     }
 
@@ -76,10 +74,7 @@ class BrowseDpadFlowTest : FlowTestBase() {
         val webView = openPage()
         // Robolectric's AndroidView host does not lay the WebView out; give it
         // a viewport so the production height-based step has a value.
-        composeRule.runOnUiThread {
-            webView.setRight(360)
-            webView.setBottom(500)
-        }
+        browseDpad.setViewport(webView, right = 360, bottom = 500)
         val step = PageScroll.distance(webView.height)
         assertEquals(0, webView.scrollY)
 
@@ -93,13 +88,13 @@ class BrowseDpadFlowTest : FlowTestBase() {
     @Test
     fun theStatusStripHidesOnScrollDownAndReturnsOnScrollUp() {
         openPage()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        browseDpad.assertStatusStripDisplayed(page)
 
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText(page).assertDoesNotExist()
+        browseDpad.assertStatusStripHidden(page)
 
         key(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        browseDpad.assertStatusStripDisplayed(page)
     }
 
     @Test
@@ -110,31 +105,10 @@ class BrowseDpadFlowTest : FlowTestBase() {
         // frame, no UP between repeats (`FlowTestBase.held`'s shape). Every
         // repeat must be claimed by the screen's handler; one that only
         // accepted the initial press would leak the rest to the platform.
-        heldConsumed(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 2)
+        browseDpad.heldConsumed(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 2)
 
         assertTop(Screen.Browse(page))
         assertEquals(2, stackSize())
-    }
-
-    /**
-     * [FlowTestBase.held] with a consumption assertion on every event, the
-     * same DOWN(0), DOWN(1), …, UP(last) stream. Locally built rather than
-     * folded into the base: only Browse needs the per-repeat answer, and the
-     * base's shape stays the family's single canonical one.
-     */
-    private fun heldConsumed(keyCode: Int, repeats: Int) {
-        for (repeat in 0..repeats) {
-            var consumed = false
-            composeRule.runOnUiThread {
-                consumed = composeRule.activity.dispatchKeyDown(keyCode, repeat)
-            }
-            composeRule.waitForIdle()
-            assertConsumed(consumed, "repeat $repeat of a held key $keyCode")
-        }
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKeyUp(keyCode, repeats)
-        }
-        composeRule.waitForIdle()
     }
 
     // -------------------------------------------------------- history nav
