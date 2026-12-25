@@ -1,24 +1,5 @@
 package com.crowleysimon.browser.ui.screens.address
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -29,9 +10,8 @@ import com.crowleysimon.browser.R
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.settings.SettingsStore
-import com.crowleysimon.browser.testing.assertHintBarPinned
+import com.crowleysimon.browser.testing.robots.v2screens.AddressScreenRenderRobot
 import com.crowleysimon.browser.testing.str
-import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.nav.AppController
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
@@ -46,7 +26,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,7 +43,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AddressScreenRenderTest {
     @get:Rule
-    val compose = createComposeRule()
+    val address = AddressScreenRenderRobot()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(testDispatcher + SupervisorJob())
@@ -102,20 +81,7 @@ class AddressScreenRenderTest {
     }
 
     private fun show(text: String = "") {
-        val viewModel = AddressViewModel(history, bookmarks, settings, navigator)
-        compose.setContent {
-            CompositionLocalProvider(LocalAppController provides controller) {
-                AddressScreen(navigator = navigator, viewModel = viewModel)
-            }
-        }
-        compose.waitForIdle()
-        if (text.isNotEmpty()) {
-            // The screen clears the query on open (the activity-scoped ViewModel
-            // must not leak a previous visit's text), so a populated screen is
-            // produced by typing after it is shown, not by pre-seeding the VM.
-            compose.onNode(hasSetTextAction()).performTextInput(text)
-            compose.waitForIdle()
-        }
+        address.show(history, bookmarks, settings, navigator, controller, text)
     }
 
     @Test
@@ -123,15 +89,15 @@ class AddressScreenRenderTest {
         navigator.push(Screen.Address)
         show()
 
-        compose.onNodeWithText(str(R.string.address_hint)).assertIsDisplayed()
-        compose.onNodeWithText(str(R.string.hint_go)).assertIsDisplayed()
-        compose.onNodeWithText("Suggestions").assertIsDisplayed()
+        address.assertTextDisplayed(str(R.string.address_hint))
+        address.assertTextDisplayed(str(R.string.hint_go))
+        address.assertTextDisplayed("Suggestions")
         // Suggestions exist, so ▼ belongs to them; the app no longer offers
         // Back as the keyboard key while the field is focused, and the IME's
         // `#` mode switch has no tappable app action to advertise.
-        compose.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
-        compose.onNodeWithTag("hint-#").assertDoesNotExist()
-        compose.assertHintBarPinned(str(R.string.hint_suggestions))
+        address.assertTextCount("Hide keyboard", 0)
+        address.assertTagDoesNotExist("hint-#")
+        address.assertHintBarPinnedToBottom(str(R.string.hint_suggestions))
     }
 
     @Test
@@ -141,9 +107,9 @@ class AddressScreenRenderTest {
 
         // Every displayed hint is wired to the same action as its key, so
         // touch users have a working fallback for OK and ▼ Suggestions.
-        compose.onNodeWithTag("hint-OK").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithTag("hint-▼").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithTag("hint-#").assertDoesNotExist()
+        address.assertTagDisplayedAndEnabled("hint-OK")
+        address.assertTagDisplayedAndEnabled("hint-▼")
+        address.assertTagDoesNotExist("hint-#")
     }
 
     @Test
@@ -153,16 +119,16 @@ class AddressScreenRenderTest {
 
         // Empty bar: the prompt is on screen, which is what the flow suites
         // await on entry.
-        compose.onNodeWithText(str(R.string.address_hint)).assertIsDisplayed()
+        address.assertTextDisplayed(str(R.string.address_hint))
 
-        compose.onNode(hasSetTextAction()).performTextInput("example.com")
-        compose.waitForIdle()
+        address.enterText("example.com")
+        address.waitForIdle()
 
         // Typed: the prompt is a placeholder, not a permanent sibling label
         // that the query glues itself onto ("Search or type URLexample.com").
         // It must be gone, and the field's text must be exactly the query.
-        compose.onAllNodesWithText(str(R.string.address_hint)).assertCountEquals(0)
-        compose.onNode(hasSetTextAction()).assertTextEquals("example.com")
+        address.assertTextCount(str(R.string.address_hint), 0)
+        address.assertFieldText("example.com")
     }
 
     @Test
@@ -172,8 +138,8 @@ class AddressScreenRenderTest {
 
         // Probe 0018: the typed intent is a visible row of its own, above the
         // history row that happens to match it.
-        compose.onNodeWithText("Search for news").assertIsDisplayed()
-        compose.onNodeWithText("News").assertIsDisplayed()
+        address.assertTextDisplayed("Search for news")
+        address.assertTextDisplayed("News")
     }
 
     @Test
@@ -182,26 +148,7 @@ class AddressScreenRenderTest {
         val url = "https://html.duckduckgo.com/html/?q=Fyr"
         show(url)
 
-        // A typed URL is one action: the title names the host, and the full URL
-        // appears once underneath rather than wrapping in the title and being
-        // printed again as the subtitle. The unmerged tree separates the title
-        // and subtitle, and the results tag excludes the field's own text.
-        val row = hasAnyAncestor(hasTestTag("address-results"))
-        val title = compose.onNodeWithText(
-            "Go to html.duckduckgo.com",
-            useUnmergedTree = true,
-        ).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("title wrapped to ${title.height}", title.height < 40.dp)
-
-        compose.onAllNodes(
-            hasText(url, substring = true) and row,
-            useUnmergedTree = true,
-        ).assertCountEquals(1)
-
-        compose.onNode(
-            hasText(url) and row,
-            useUnmergedTree = true,
-        ).assertIsDisplayed()
+        address.assertTypedUrlRowAndGeometry(url)
     }
 
     @Test
@@ -211,9 +158,9 @@ class AddressScreenRenderTest {
 
         // A matching history row renders as its title with the URL muted
         // underneath, and the "no matches" line must not also be there.
-        compose.onNodeWithText("News").assertIsDisplayed()
-        compose.onNodeWithText("https://news.example.com").assertIsDisplayed()
-        compose.onAllNodesWithText(str(R.string.address_no_matches)).assertCountEquals(0)
+        address.assertTextDisplayed("News")
+        address.assertTextDisplayed("https://news.example.com")
+        address.assertTextCount(str(R.string.address_no_matches), 0)
     }
 
     @Test
@@ -227,8 +174,8 @@ class AddressScreenRenderTest {
         // The bookmark and the history entry share a URL; dedupe must keep the
         // bookmark's title, or the user sees a different label for the page
         // they saved.
-        compose.onNodeWithText("Saved news").assertIsDisplayed()
-        compose.onAllNodesWithText("News").assertCountEquals(0)
+        address.assertTextDisplayed("Saved news")
+        address.assertTextCount("News", 0)
     }
 
     @Test
@@ -238,9 +185,9 @@ class AddressScreenRenderTest {
 
         // Probe 0013: no matching history still leaves the typed search as a
         // real row, so the screen no longer reduces to "press OK to search".
-        compose.onNodeWithText("Search for zzzz").assertIsDisplayed()
-        compose.onAllNodesWithText(str(R.string.address_no_matches)).assertCountEquals(0)
-        compose.onAllNodesWithText("News").assertCountEquals(0)
+        address.assertTextDisplayed("Search for zzzz")
+        address.assertTextCount(str(R.string.address_no_matches), 0)
+        address.assertTextCount("News", 0)
     }
 
     @Test
@@ -251,8 +198,8 @@ class AddressScreenRenderTest {
         // The search row is the screen's shortest populated state: nothing
         // takes the flexible middle, so the bar floats directly under it
         // unless that state is weighted too.
-        compose.onNodeWithText("Search for zzzz").assertIsDisplayed()
-        compose.assertHintBarPinned(str(R.string.hint_suggestions))
+        address.assertTextDisplayed("Search for zzzz")
+        address.assertHintBarPinnedToBottom(str(R.string.hint_suggestions))
     }
 
     @Test
@@ -277,10 +224,10 @@ class AddressScreenRenderTest {
 
         // Once ▼ releases the field, the dock hides because list navigation
         // and Back are obvious.
-        compose.onNodeWithText("Hide keyboard").performClick()
-        compose.waitForIdle()
-        compose.onNode(hasSetTextAction()).assertIsNotFocused()
-        compose.onAllNodesWithText("Hide keyboard").assertCountEquals(0)
-        compose.onAllNodesWithText("Suggestions").assertCountEquals(0)
+        address.clickText("Hide keyboard")
+        address.waitForIdle()
+        address.assertFieldNotFocused()
+        address.assertTextCount("Hide keyboard", 0)
+        address.assertTextCount("Suggestions", 0)
     }
 }

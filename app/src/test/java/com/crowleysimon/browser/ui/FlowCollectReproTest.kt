@@ -1,10 +1,6 @@
 package com.crowleysimon.browser.ui
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import com.crowleysimon.browser.testing.robots.legacycomponents.FlowCollectRobot
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -18,20 +14,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class FlowCollectReproTest {
     @get:Rule
-    val compose = createComposeRule()
+    val flowScreen = FlowCollectRobot()
 
     @Test
     fun stateFlow_writeReachesUi() {
         val flow = MutableStateFlow("initial")
-        compose.setContent {
-            val value by flow.collectAsState()
-            Text(value)
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("initial").assertExists()
+        flowScreen.show(flow)
+        flowScreen.assertInitialValue()
         flow.value = "updated"
-        compose.waitForIdle()
-        compose.onNodeWithText("updated").assertExists()
+        flowScreen.waitForIdle()
+        flowScreen.assertUpdatedValue()
         assertEquals("updated", flow.value)
     }
 }

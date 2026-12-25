@@ -1,13 +1,8 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.dispatchKey
+import com.crowleysimon.browser.testing.robots.flow.confirmdialog.ConfirmDialogRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -40,6 +35,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class ConfirmDialogFlowTest : FlowTestBase() {
+
+    private val confirmDialog = ConfirmDialogRobot(browser)
 
     private fun historyCount() = runBlocking { database.historyDao().count() }
     private fun bookmarkCount() = runBlocking { database.bookmarkDao().observeAll().first().size }
@@ -109,8 +106,8 @@ class ConfirmDialogFlowTest : FlowTestBase() {
 
         // The menu's destructive row is chosen by the filter, so a Recents
         // filter must offer Clear and must NOT offer Delete bookmark.
-        composeRule.onNodeWithText("4 ${str(R.string.more_clear_history)}").assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.more_delete_bookmark)).assertDoesNotExist()
+        browser.assertTextDisplayed("4 ${str(R.string.more_clear_history)}")
+        browser.assertTextDoesNotExist(str(R.string.more_delete_bookmark))
     }
 
     @Test
@@ -121,11 +118,10 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         openClearHistoryFromMore()
 
         // The dialog says what it will do, and nothing is gone yet.
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_message))
-            .assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.clear_history_confirm_message))
         assertEquals(2, historyCount())
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
+        dialog.clickButton(str(R.string.confirm_cancel))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals("cancelling must not delete anything", 2, historyCount())
@@ -144,14 +140,10 @@ class ConfirmDialogFlowTest : FlowTestBase() {
 
         // Request the dialog and deliver Call before Compose can run the
         // dialog's late DisposableEffect: the guard must already be up.
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER)
-            composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL)
-        }
-        composeRule.waitForIdle()
+        confirmDialog.requestClearHistoryWithImmediateCall()
 
         assertTop(Screen.More(HomeFilter.RECENTS, "https://two.example/"))
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
+        dialog.assertTitleDisplayed(str(R.string.clear_history_confirm_title))
     }
 
     @Test
@@ -161,18 +153,17 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         awaitText("1 Second visit")
         openClearHistoryFromMore()
 
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        confirmDialog.recreateActivity()
 
         // The pending confirmation is saved state, so the dialog comes back
         // with the recreated Activity rather than being dropped by openFor().
         awaitText(str(R.string.clear_history_confirm_title))
 
         key(KeyEvent.KEYCODE_CALL)
-        composeRule.waitForIdle()
+        browser.waitForIdle()
 
         assertTop(Screen.More(HomeFilter.RECENTS, "https://two.example/"))
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
+        dialog.assertTitleDisplayed(str(R.string.clear_history_confirm_title))
     }
 
     @Test
@@ -182,8 +173,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         awaitText("1 Second visit")
         openClearHistoryFromMore()
 
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_button))
-            .performClick()
+        dialog.clickButton(str(R.string.clear_history_confirm_button))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals(0, historyCount())
@@ -200,7 +190,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         openBookmarks()
         awaitText("1 Saved page")
-        composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Saved page")
 
         key(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.delete_confirm_title))
@@ -210,16 +200,15 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         assertEquals(
             "the dialog names the row it is about to delete",
             2,
-            composeRule.onAllNodesWithText("https://saved.example/", substring = true)
-                .fetchSemanticsNodes().size,
+            browser.countTexts("https://saved.example/", substring = true),
         )
         assertEquals(1, bookmarkCount())
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
+        dialog.clickButton(str(R.string.confirm_cancel))
 
         awaitGone(str(R.string.delete_confirm_title))
         assertEquals("cancelling must not delete the bookmark", 1, bookmarkCount())
-        composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Saved page")
     }
 
     @Test
@@ -238,35 +227,33 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         // other one — otherwise the wrong bookmark is about to be removed.
         assertEquals(
             2,
-            composeRule.onAllNodesWithText("https://saved.example/", substring = true)
-                .fetchSemanticsNodes().size,
+            browser.countTexts("https://saved.example/", substring = true),
         )
         assertEquals(
             1,
-            composeRule.onAllNodesWithText("https://other.example/", substring = true)
-                .fetchSemanticsNodes().size,
+            browser.countTexts("https://other.example/", substring = true),
         )
 
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).performClick()
+        dialog.clickButton(str(R.string.delete_confirm_button))
 
         awaitGone(str(R.string.delete_confirm_title))
-        composeRule.waitUntil(5_000) { bookmarkCount() == 1 }
+        browser.waitUntil(5_000) { bookmarkCount() == 1 }
         assertEquals(1, bookmarkCount())
         // The survivor is the newer save, renumbered to row 1.
-        composeRule.onNodeWithText("1 Other saved").assertIsDisplayed()
-        composeRule.onNodeWithText("Saved page").assertDoesNotExist()
+        browser.assertTextDisplayed("1 Other saved")
+        browser.assertTextDoesNotExist("Saved page")
     }
 
     @Test
     fun starOnAnEmptyBookmarksListShowsNoDialog() {
         awaitText(str(R.string.app_name))
         openBookmarks()
-        composeRule.onNodeWithText(str(R.string.bookmarks_empty)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.bookmarks_empty))
 
         key(KeyEvent.KEYCODE_STAR)
 
         // No row means no row to delete, so there is nothing to confirm.
-        composeRule.onNodeWithText(str(R.string.delete_confirm_title)).assertDoesNotExist()
+        browser.assertTextDoesNotExist(str(R.string.delete_confirm_title))
         assertEquals(0, bookmarkCount())
     }
 
@@ -278,17 +265,17 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         awaitText(str(R.string.app_name))
         openHistory()
         awaitText("1 Second visit")
-        composeRule.onNodeWithText("1 Second visit").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Second visit")
 
         key(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.clear_history_confirm_title))
         assertEquals(2, historyCount())
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
+        dialog.clickButton(str(R.string.confirm_cancel))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals(2, historyCount())
-        composeRule.onNodeWithText("1 Second visit").assertIsDisplayed()
+        browser.assertTextDisplayed("1 Second visit")
     }
 
     @Test
@@ -301,12 +288,11 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_STAR)
         awaitText(str(R.string.clear_history_confirm_title))
 
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_button))
-            .performClick()
+        dialog.clickButton(str(R.string.clear_history_confirm_button))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals(0, historyCount())
-        composeRule.onNodeWithText(str(R.string.history_empty)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.history_empty))
     }
 
     // ------------------------------------------------------------ Settings
@@ -322,7 +308,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         awaitText(str(R.string.clear_history_confirm_title))
         assertEquals(1, historyCount())
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
+        dialog.clickButton(str(R.string.confirm_cancel))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals(1, historyCount())
@@ -337,8 +323,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.clear_history_confirm_title))
 
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_button))
-            .performClick()
+        dialog.clickButton(str(R.string.clear_history_confirm_button))
 
         awaitGone(str(R.string.clear_history_confirm_title))
         assertEquals(0, historyCount())
@@ -355,7 +340,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
 
         // The `*` hint is the touch equivalent of the key, and must reach the
         // same guarded action rather than clearing straight away.
-        composeRule.onNodeWithText(str(R.string.more_clear_history)).performClick()
+        browser.clickText(str(R.string.more_clear_history))
 
         awaitText(str(R.string.clear_history_confirm_title))
         assertEquals(1, historyCount())

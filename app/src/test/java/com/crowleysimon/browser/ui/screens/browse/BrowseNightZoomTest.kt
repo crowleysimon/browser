@@ -1,6 +1,5 @@
 package com.crowleysimon.browser.ui.screens.browse
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -11,6 +10,7 @@ import com.crowleysimon.browser.data.BookmarkSource
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.HistorySource
 import com.crowleysimon.browser.settings.SettingsStore
+import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class BrowseNightZoomTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = LegacyScreenTestHarness()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(testDispatcher + SupervisorJob())

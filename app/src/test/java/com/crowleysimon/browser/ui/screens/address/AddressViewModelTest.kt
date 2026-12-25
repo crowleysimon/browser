@@ -1,6 +1,5 @@
 package com.crowleysimon.browser.ui.screens.address
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -10,6 +9,7 @@ import com.crowleysimon.browser.data.BookmarkSource
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.HistorySource
 import com.crowleysimon.browser.settings.SettingsStore
+import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import java.io.File
@@ -70,7 +70,7 @@ private class FakeBookmarkSource : BookmarkSource {
 @Config(sdk = [34])
 class AddressViewModelTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = LegacyScreenTestHarness()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val history = FakeHistorySource()

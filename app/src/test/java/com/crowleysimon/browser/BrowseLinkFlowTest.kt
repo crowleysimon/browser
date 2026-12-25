@@ -2,10 +2,6 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
@@ -48,8 +44,8 @@ class BrowseLinkFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val webView = browser.activity.liveWebView()
+        browser.assertTextDisplayed(page)
         return webView
     }
 
@@ -61,11 +57,11 @@ class BrowseLinkFlowTest : FlowTestBase() {
         )
         val callback = shadow.lastEvaluatedJavascriptCallback
         assertNotNull("link mode must install the result callback", callback)
-        composeRule.runOnUiThread {
+        browser.runOnUiThread {
             // evaluateJavascript hands a JS string result back JSON-quoted.
             callback.onReceiveValue(JSONObject.quote(links.toString()))
         }
-        composeRule.waitForIdle()
+        browser.waitForIdle()
     }
 
     @Test
@@ -74,17 +70,17 @@ class BrowseLinkFlowTest : FlowTestBase() {
 
         // The page bar must say the mode exists; the numbered overlay alone
         // would leave a user guessing which key starts it.
-        composeRule.onNodeWithText("Links").assertIsDisplayed()
+        browser.assertTextDisplayed("Links")
 
         key(KeyEvent.KEYCODE_5)
         deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
 
         // The cursor starts on the first link, and the strip says where it goes.
-        composeRule.onNodeWithText(firstLink).assertIsDisplayed()
+        browser.assertTextDisplayed(firstLink)
 
         // Up/Down move the cursor without leaving the page.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText(secondLink).assertIsDisplayed()
+        browser.assertTextDisplayed(secondLink)
         assertTop(Screen.Browse(page))
 
         // The number opens the link it labels: 2 is the second href. Before
@@ -109,10 +105,10 @@ class BrowseLinkFlowTest : FlowTestBase() {
         // page with no numbered targets.
         deliverLinks(webView, JSONArray())
 
-        composeRule.onNodeWithText(str(R.string.browse_links_empty)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(str(R.string.hint_open)).assertCountEquals(0)
-        composeRule.onAllNodesWithText("1-9").assertCountEquals(0)
-        composeRule.onNodeWithText(str(R.string.hint_address)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.browse_links_empty))
+        browser.assertTextsDoNotExist(str(R.string.hint_open))
+        browser.assertTextsDoNotExist("1-9")
+        browser.assertTextDisplayed(str(R.string.hint_address))
 
         // OK still runs the action the bar names: Address, not a link that
         // does not exist.
@@ -130,15 +126,15 @@ class BrowseLinkFlowTest : FlowTestBase() {
             "https://example.com/3",
         )
         deliverLinks(webView, JSONArray(links))
-        composeRule.onNodeWithText(links[0]).assertIsDisplayed()
+        browser.assertTextDisplayed(links[0])
 
         // A held Down stream (repeatCount 0, 1) steps twice to the third link.
         held(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 1)
-        composeRule.onNodeWithText(links[2]).assertIsDisplayed()
+        browser.assertTextDisplayed(links[2])
 
         // A held Up stream (repeatCount 0, 1) steps back to the first link.
         held(KeyEvent.KEYCODE_DPAD_UP, repeats = 1)
-        composeRule.onNodeWithText(links[0]).assertIsDisplayed()
+        browser.assertTextDisplayed(links[0])
     }
 
     @Test
@@ -146,12 +142,12 @@ class BrowseLinkFlowTest : FlowTestBase() {
         val webView = openPage()
         key(KeyEvent.KEYCODE_5)
         deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
-        composeRule.onNodeWithText(firstLink).assertIsDisplayed()
+        browser.assertTextDisplayed(firstLink)
 
         // Back exits link mode while keeping the page open.
         key(KeyEvent.KEYCODE_BACK)
         assertTop(Screen.Browse(page))
-        composeRule.onNodeWithText(str(R.string.hint_address)).assertIsDisplayed()
+        browser.assertTextDisplayed(str(R.string.hint_address))
 
         // Shortcut 7 opens PageMore again once out of link mode.
         key(KeyEvent.KEYCODE_7)

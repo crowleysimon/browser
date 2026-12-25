@@ -3,11 +3,6 @@ package com.crowleysimon.browser
 import android.graphics.Color
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
 import com.crowleysimon.browser.net.HttpDefaults
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
@@ -57,8 +52,8 @@ class BrowseLiveFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val webView = browser.activity.liveWebView()
+        browser.assertTextDisplayed(page)
         return webView
     }
 
@@ -73,7 +68,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
      */
     private fun awaitEvaluatedJs(webView: WebView, expected: String) {
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (shadowOf(webView).lastEvaluatedJavascript == expected) return
             Thread.sleep(20)
         }
@@ -87,7 +82,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
     /** See `BrowseFlowTest.awaitPersisted` — same test-thread polling shape. */
     private fun <T> awaitPersisted(read: () -> T, expected: T) {
         repeat(100) {
-            composeRule.waitForIdle()
+            browser.waitForIdle()
             if (read() == expected) return
             Thread.sleep(20)
         }
@@ -102,8 +97,8 @@ class BrowseLiveFlowTest : FlowTestBase() {
         // device sequence that left the old page on screen (2026-10-03).
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.hint_go))
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("https://two.example/")
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        browser.replaceFieldText("https://two.example/")
+        browser.assertFieldFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         assertTop(Screen.Browse("https://two.example/"))
@@ -111,12 +106,12 @@ class BrowseLiveFlowTest : FlowTestBase() {
         // retry while the new WebView attaches before reading it.
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            val current = runCatching { composeRule.activity.liveWebView() }.getOrNull()
+            browser.waitForIdle()
+            val current = runCatching { browser.activity.liveWebView() }.getOrNull()
             if (current != null && shadowOf(current).lastLoadedUrl == "https://two.example/") return
             Thread.sleep(20)
         }
-        val current = composeRule.activity.liveWebView()
+        val current = browser.activity.liveWebView()
         assertEquals(
             "the live WebView must load the URL the address bar produced",
             "https://two.example/",
@@ -149,15 +144,15 @@ class BrowseLiveFlowTest : FlowTestBase() {
     @Test
     fun nightModeDarkensTheCanvasBehindThePageAndLeavingNightRestoresIt() {
         val webView = openPage()
-        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
+        browser.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
 
         key(KeyEvent.KEYCODE_POUND)
         awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
-        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == 0xFF101418.toInt() }
+        browser.waitUntil(5_000) { shadowOf(webView).backgroundColor == 0xFF101418.toInt() }
 
         key(KeyEvent.KEYCODE_POUND)
         awaitEvaluatedJs(webView, PageCss.injectJs(""))
-        composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
+        browser.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
     }
 
     @Test
@@ -169,7 +164,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
         // `*` asks the WebView to run Readability, which replaces the last
         // evaluated script. This is production traffic, not a test hook.
         key(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
+        browser.waitForIdle()
         assertTrue(
             "the reader extraction payload must be the last script evaluated",
             shadowOf(webView).lastEvaluatedJavascript.contains("Readability"),
@@ -183,8 +178,8 @@ class BrowseLiveFlowTest : FlowTestBase() {
     }
 
     private fun pageEvent(webView: WebView, block: (WebView) -> Unit) {
-        composeRule.runOnUiThread { block(webView) }
-        composeRule.waitForIdle()
+        browser.runOnUiThread { block(webView) }
+        browser.waitForIdle()
     }
 
     // ------------------------------------------------------------ zoom floor
@@ -209,7 +204,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
         )
 
         key(KeyEvent.KEYCODE_1)
-        composeRule.waitForIdle()
+        browser.waitForIdle()
 
         assertEquals(
             "a second step below the floor must not move the page",
@@ -229,7 +224,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
         // over OkHttp must be what this WebView announces to every page.
         assertEquals(
             "the live WebView must carry the shared User-Agent",
-            HttpDefaults.userAgent(composeRule.activity),
+            HttpDefaults.userAgent(browser.activity),
             webView.settings.userAgentString,
         )
     }

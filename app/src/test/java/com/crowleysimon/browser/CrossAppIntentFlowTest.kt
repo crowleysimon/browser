@@ -1,15 +1,12 @@
 package com.crowleysimon.browser
 
 import android.content.Intent
-import android.os.Looper
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.core.net.toUri
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.testing.TestRequest
 import com.crowleysimon.browser.testing.liveWebView
+import com.crowleysimon.browser.testing.robots.flow.ExternalIntentRobot
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.tabs.TabManager
@@ -26,7 +23,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -46,7 +42,7 @@ class CrossAppIntentFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createEmptyComposeRule()
+    val robot = ExternalIntentRobot()
 
     @Inject
     lateinit var navigator: Navigator
@@ -59,31 +55,19 @@ class CrossAppIntentFlowTest {
         hiltRule.inject()
     }
 
-    private fun pump() {
-        shadowOf(Looper.getMainLooper()).idle()
-        composeRule.waitForIdle()
-    }
-
-    private fun dispatchKey(activity: MainActivity, keyCode: Int) {
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        pump()
-    }
-
     @Test
     fun actionViewIntent_opensUrlInNewTabAndLoadsWebView() {
         val url = "https://incoming.example/article"
         val intent = Intent(Intent.ACTION_VIEW, url.toUri())
 
-        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
-        pump()
+        val controller = robot.launchMainActivity(intent)
 
         assertEquals(Screen.Browse(url, autoReader = false), navigator.top)
         assertEquals(1, tabManager.state.value.count)
         assertEquals(url, tabManager.state.value.activeTab?.url)
         val webView = controller.get().liveWebView()
         assertEquals(url, shadowOf(webView).lastLoadedUrl)
-        composeRule.onNodeWithText(url).assertIsDisplayed()
+        robot.assertPageDisplayed(url)
 
         controller.destroy()
     }
@@ -95,16 +79,14 @@ class CrossAppIntentFlowTest {
             putExtra(IncomingBrowserIntent.EXTRA_READER_MODE, true)
         }
 
-        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
-        pump()
+        val controller = robot.launchMainActivity(intent)
 
         assertEquals(Screen.Browse(url, autoReader = true), navigator.top)
         val webView = controller.get().liveWebView()
 
-        controller.get().runOnUiThread {
+        robot.receivePageCallback(controller.get()) {
             webView.webViewClient.onPageFinished(webView, url)
         }
-        pump()
 
         val shadowWebView = shadowOf(webView)
         assertTrue(
@@ -121,15 +103,10 @@ class CrossAppIntentFlowTest {
         val firstUrl = "https://first.example/"
         val secondUrl = "https://second.example/story"
 
-        val controller = Robolectric.buildActivity(
-            MainActivity::class.java,
-            Intent(Intent.ACTION_VIEW, firstUrl.toUri()),
-        ).setup()
-        pump()
+        val controller = robot.launchMainActivity(Intent(Intent.ACTION_VIEW, firstUrl.toUri()))
         assertEquals(1, tabManager.state.value.count)
 
-        controller.newIntent(Intent(Intent.ACTION_VIEW, secondUrl.toUri()))
-        pump()
+        robot.receiveNewIntent(controller, Intent(Intent.ACTION_VIEW, secondUrl.toUri()))
 
         assertEquals(Screen.Browse(secondUrl, autoReader = false), navigator.top)
         assertEquals(2, tabManager.state.value.count)
@@ -143,18 +120,13 @@ class CrossAppIntentFlowTest {
     fun tappingFeedSchemeLink_launchesExternalActionViewIntent() {
         val pageUrl = "https://site.example/"
         val feedUrl = "feed://site.example/rss.xml"
-        val controller = Robolectric.buildActivity(
-            MainActivity::class.java,
-            Intent(Intent.ACTION_VIEW, pageUrl.toUri()),
-        ).setup()
-        pump()
+        val controller = robot.launchMainActivity(Intent(Intent.ACTION_VIEW, pageUrl.toUri()))
 
         val activity = controller.get()
         val webView = activity.liveWebView()
-        activity.runOnUiThread {
+        robot.receivePageCallback(activity) {
             webView.webViewClient.shouldOverrideUrlLoading(webView, TestRequest(feedUrl))
         }
-        pump()
 
         val started = shadowOf(activity).nextStartedActivity
         assertNotNull("tapping a feed:// link must launch an external ACTION_VIEW intent", started)
@@ -167,19 +139,14 @@ class CrossAppIntentFlowTest {
     @Test
     fun pageMore_sharesPageDiscoveredFeedAndReaderArticle() {
         val pageUrl = "https://news.example/story"
-        val controller = Robolectric.buildActivity(
-            MainActivity::class.java,
-            Intent(Intent.ACTION_VIEW, pageUrl.toUri()),
-        ).setup()
-        pump()
+        val controller = robot.launchMainActivity(Intent(Intent.ACTION_VIEW, pageUrl.toUri()))
 
         val activity = controller.get()
         val webView = activity.liveWebView()
-        activity.runOnUiThread {
+        robot.receivePageCallback(activity) {
             webView.webChromeClient?.onReceivedTitle(webView, "Breaking Story")
             webView.webViewClient.onPageFinished(webView, pageUrl)
         }
-        pump()
 
         // Deliver a discovered RSS feed from the pageFinished evaluation callback.
         val feedJson = JSONArray()
@@ -192,11 +159,10 @@ class CrossAppIntentFlowTest {
             .toString()
         val feedCallback = shadowOf(webView).lastEvaluatedJavascriptCallback
         assertNotNull(feedCallback)
-        activity.runOnUiThread { feedCallback.onReceiveValue(JSONObject.quote(feedJson)) }
-        pump()
+        robot.receivePageCallback(activity) { feedCallback.onReceiveValue(JSONObject.quote(feedJson)) }
 
         // Enter Reader mode via `*` so "Save article to Notes" is also available.
-        dispatchKey(activity, KeyEvent.KEYCODE_STAR)
+        robot.dispatchKey(activity, KeyEvent.KEYCODE_STAR)
         val articleJson = JSONObject()
             .put("title", "Breaking Story")
             .put("content", "<p>Full story body</p>")
@@ -204,18 +170,15 @@ class CrossAppIntentFlowTest {
             .toString()
         val readerCallback = shadowOf(webView).lastEvaluatedJavascriptCallback
         assertNotNull(readerCallback)
-        activity.runOnUiThread { readerCallback.onReceiveValue(JSONObject.quote(articleJson)) }
-        pump()
+        robot.receivePageCallback(activity) { readerCallback.onReceiveValue(JSONObject.quote(articleJson)) }
 
         // Open Page actions via `7`.
-        dispatchKey(activity, KeyEvent.KEYCODE_7)
+        robot.dispatchKey(activity, KeyEvent.KEYCODE_7)
         assertEquals(Screen.PageMore, navigator.top)
-        composeRule.onNodeWithText("1 Share page").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Save article to Notes").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Subscribe: News RSS").assertIsDisplayed()
+        robot.assertPageMoreRowsDisplayed()
 
         // Trigger row 2 ("Save article to Notes") and verify the ACTION_SEND chooser.
-        dispatchKey(activity, KeyEvent.KEYCODE_2)
+        robot.dispatchKey(activity, KeyEvent.KEYCODE_2)
         val started = shadowOf(activity).nextStartedActivity
         assertNotNull(started)
         assertEquals(Intent.ACTION_CHOOSER, started.action)

@@ -1,16 +1,5 @@
 package com.crowleysimon.browser.ui.screens.settings
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -21,11 +10,8 @@ import com.crowleysimon.browser.R
 import com.crowleysimon.browser.block.BlocklistLoader
 import com.crowleysimon.browser.block.BlocklistUpdater
 import com.crowleysimon.browser.settings.SettingsStore
-import com.crowleysimon.browser.testing.assertHintBarPinned
+import com.crowleysimon.browser.testing.robots.legacyviewmodels.SettingsScreenRobot
 import com.crowleysimon.browser.testing.str
-import com.crowleysimon.browser.ui.LocalAppController
-import com.crowleysimon.browser.ui.LocalNavigator
-import com.crowleysimon.browser.ui.nav.AppController
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.SearchEngine
@@ -64,7 +50,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SettingsScreenRenderTest {
     @get:Rule
-    val compose = createComposeRule()
+    val screen = SettingsScreenRobot()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(testDispatcher + SupervisorJob())
@@ -112,48 +98,27 @@ class SettingsScreenRenderTest {
         clock = clock,
     )
 
-    /**
-     * The settings list is a LazyColumn and only the visible rows are
-     * composed, so reaching a row the user would have to scroll to needs an
-     * explicit scroll.
-     */
-    private fun scrollTo(text: String): SemanticsNodeInteraction {
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
-        compose.waitForIdle()
-        return compose.onNodeWithText(text)
-    }
-
     private fun show(vm: SettingsViewModel = viewModel()) {
-        val controller = AppController(navigator)
-        compose.setContent {
-            CompositionLocalProvider(
-                LocalNavigator provides navigator,
-                LocalAppController provides controller,
-            ) {
-                SettingsScreen(viewModel = vm)
-            }
-        }
-        compose.waitForIdle()
+        screen.show(vm, navigator)
     }
 
     @Test
     fun settingsScreen_rendersEveryRowWithItsLabelAndValue() {
         show()
 
-        compose.onNodeWithText(str(R.string.settings_title)).assertIsDisplayed()
+        screen.assertDisplayed(str(R.string.settings_title))
         // Rows are numbered for the digit shortcuts, and each reads
         // "Label: value" — the value is the part the user is checking.
-        compose.onNodeWithText("1 ${str(R.string.settings_search_engine)}: ${str(R.string.engine_duckduckgo)}")
-            .assertIsDisplayed()
-        compose.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%").assertIsDisplayed()
-        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%").assertIsDisplayed()
-        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
-            .assertIsDisplayed()
-        compose.onNodeWithText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
-            .assertIsDisplayed()
+        screen.assertDisplayed(
+            "1 ${str(R.string.settings_search_engine)}: ${str(R.string.engine_duckduckgo)}",
+        )
+        screen.assertDisplayed("2 ${str(R.string.settings_text_zoom)}: 100%")
+        screen.assertDisplayed("3 ${str(R.string.settings_page_zoom)}: 100%")
+        screen.assertDisplayed("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
+        screen.assertDisplayed("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
         // Action rows carry no value, just the label.
-        scrollTo("8 ${str(R.string.settings_clear_history)}").assertIsDisplayed()
-        scrollTo("9 ${str(R.string.settings_licences)}").assertIsDisplayed()
+        screen.assertDisplayedAfterScroll("8 ${str(R.string.settings_clear_history)}")
+        screen.assertDisplayedAfterScroll("9 ${str(R.string.settings_licences)}")
     }
 
     @Test
@@ -162,9 +127,8 @@ class SettingsScreenRenderTest {
 
         // The update row's detail line is the user's only answer to "is my
         // blocklist current?" — with no update on record it must say so.
-        compose.onNodeWithText(str(R.string.settings_blocklist_never)).assertIsDisplayed()
-        compose.onAllNodesWithText(str(R.string.settings_blocklist_failed))
-            .assertCountEquals(0)
+        screen.assertDisplayed(str(R.string.settings_blocklist_never))
+        screen.assertNoNodesWithText(str(R.string.settings_blocklist_failed))
     }
 
     @Test
@@ -172,22 +136,18 @@ class SettingsScreenRenderTest {
         val vm = viewModel()
         show(vm)
 
-        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
-            .performClick()
-        compose.waitForIdle()
+        screen.click("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
 
         // The label alone staying put would hide the toggle; the value beside
         // it is what tells the user the blocklist is now off.
-        compose.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
-            .assertIsDisplayed()
+        screen.assertDisplayed("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
     }
 
     @Test
     fun settingsScreen_licencesRowPushesTheLicencesScreen() {
         show()
 
-        scrollTo("9 ${str(R.string.settings_licences)}").performClick()
-        compose.waitForIdle()
+        screen.clickAfterScroll("9 ${str(R.string.settings_licences)}")
 
         assertEquals(Screen.Licences, navigator.top)
     }
@@ -199,15 +159,13 @@ class SettingsScreenRenderTest {
         )
         show()
 
-        scrollTo("8 ${str(R.string.settings_clear_history)}").performClick()
-        compose.waitForIdle()
+        screen.clickAfterScroll("8 ${str(R.string.settings_clear_history)}")
 
-        compose.onNodeWithText(str(R.string.clear_history_confirm_title)).assertIsDisplayed()
+        screen.assertDisplayed(str(R.string.clear_history_confirm_title))
         // Nothing may be wiped until the confirm lands.
         assertEquals(0, history.cleared)
 
-        compose.onNodeWithText(str(R.string.clear_history_confirm_button)).performClick()
-        compose.waitForIdle()
+        screen.click(str(R.string.clear_history_confirm_button))
 
         assertEquals(1, history.cleared)
     }
@@ -217,20 +175,19 @@ class SettingsScreenRenderTest {
         val vm = viewModel()
         show(vm)
 
-        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%").performClick()
-        compose.waitForIdle()
+        screen.click("3 ${str(R.string.settings_page_zoom)}: 100%")
 
         assertEquals(105, settings.pageZoomPercent.first())
         assertEquals(100, settings.textZoomPercent.first())
-        compose.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 105%").assertIsDisplayed()
+        screen.assertDisplayed("3 ${str(R.string.settings_page_zoom)}: 105%")
     }
 
     @Test
     fun settingsScreen_hintBarSitsAtTheBottom() {
         show()
 
-        compose.onNodeWithText(str(R.string.hint_adjust)).assertIsDisplayed()
-        compose.assertHintBarPinned(str(R.string.hint_adjust))
+        screen.assertDisplayed(str(R.string.hint_adjust))
+        screen.assertHintBarPinned(str(R.string.hint_adjust))
     }
 
     @Test
@@ -238,13 +195,12 @@ class SettingsScreenRenderTest {
         val vm = viewModel()
         show(vm)
 
-        vm.adjust(SettingsKind.SEARCH_ENGINE, left = false)
-        compose.waitForIdle()
+        screen.adjustSearchEngine(vm)
 
         // The engine row must follow the store, not a hard-coded label.
         assertEquals(SearchEngine.STARTPAGE, settings.searchEngine.first())
-        compose.onNodeWithText(
+        screen.assertDisplayed(
             "1 ${str(R.string.settings_search_engine)}: ${str(R.string.engine_startpage)}",
-        ).assertIsDisplayed()
+        )
     }
 }
