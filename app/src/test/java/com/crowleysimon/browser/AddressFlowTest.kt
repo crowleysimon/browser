@@ -706,6 +706,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Saved page")
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -718,6 +719,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://two.example/", "Bravo", 2_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("2 Alpha")
 
         // Newest first, so 2 is the older save.
         key(KeyEvent.KEYCODE_2)
@@ -731,6 +733,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://two.example/", "Bravo", 2_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Bravo")
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -744,6 +747,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://three.example/", "Charlie", 3_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("2 Bravo")
 
         key(KeyEvent.KEYCODE_2)
 
@@ -755,6 +759,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://one.example/", "Alpha", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Alpha")
 
         // Re-opening a bookmark is an action; four pushes would leave the stack
         // at seven. This is the list screens' own DpadList guard, distinct from
@@ -770,6 +775,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Alpha")
 
         held(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
 
@@ -783,6 +789,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://three.example/", "Charlie", 3_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Charlie")
 
         // Directions are deliberately unguarded: holding Down must keep moving.
         held(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 2)
@@ -797,6 +804,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Saved page")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://saved.example/"))
 
@@ -804,6 +812,7 @@ class AddressFlowTest : FlowTestBase() {
 
         // Back from a page opened off a list returns to that list, not Home.
         awaitText(str(R.string.bookmarks_title))
+        awaitText("1 Saved page")
         composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
     }
 

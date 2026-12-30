@@ -291,6 +291,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         awaitHome()
         address.open()
         address.type("hello there")
+        awaitText("Search for hello there")
 
         // Text with a space is not a URL, so the typed row is a search, not a
         // page. It is visible as an action, and the old no-matches fallback no

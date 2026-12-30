@@ -355,6 +355,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         // lands where they started rather than on a menu about a row that is
         // gone.
         home.awaitShown()
+        awaitText("1 Alpha")
         assertEquals(1, bookmarkCount())
         composeRule.onNodeWithText("1 Alpha").assertIsDisplayed()
         composeRule.onNodeWithText("Bravo").assertDoesNotExist()
@@ -367,6 +368,7 @@ class SettingsEffectFlowTest : FlowTestBase() {
         home.awaitShown()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("1 Alpha")
         composeRule.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
