@@ -73,6 +73,10 @@ fun HomeFilterBar(
             selectedIndex = if (active == HomeFilter.RECENTS) 0 else 1,
             focused = focused,
             onSelect = { index ->
+                // A touch tap changes the filter without moving Compose focus.
+                // Claim focus for the bar so the address row drops its focus
+                // visuals (single-focus exclusivity).
+                focusRequester.requestFocus()
                 onFocused()
                 val target = if (index == 0) HomeFilter.RECENTS else HomeFilter.BOOKMARKS
                 if (target != active) onSelect(target)

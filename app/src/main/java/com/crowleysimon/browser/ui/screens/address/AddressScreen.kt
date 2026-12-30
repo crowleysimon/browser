@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -167,7 +166,7 @@ fun AddressScreen(
     // edit the address or move through the suggestions below.
     val colors = FamilyTheme.colors
     val fieldBorderColor by animateColorAsState(
-        targetValue = if (fieldFocused) colors.accent else Color.Transparent,
+        targetValue = if (fieldFocused) colors.accent else colors.accent.copy(alpha = 0f),
         animationSpec = FamilyMotion.fastSpec(),
         label = "addressFieldBorder",
     )
