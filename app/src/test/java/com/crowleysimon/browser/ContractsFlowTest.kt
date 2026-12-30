@@ -2,11 +2,20 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.browser.data.Licenses
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.assertConsumed
-import com.crowleysimon.browser.testing.liveWebView
-import com.crowleysimon.browser.testing.robots.flow.contracts.ContractsRobot
+import com.crowleysimon.browser.testing.assertHintBarPinned
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -31,60 +40,25 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class ContractsFlowTest : FlowTestBase() {
 
-    private val contracts = ContractsRobot(browser)
-
     private val page = "https://one.example/"
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
-    /** Down from the address row to the filter chip, Down again into the list. */
-    private fun intoList() {
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-    }
+    private fun intoList() = home.intoList()
 
-    private fun awaitMore() = awaitText("1 ${str(R.string.more_open_bookmarks)}")
+    private fun awaitMore() = home.awaitMore()
 
-    private fun openMore() {
-        key(KeyEvent.KEYCODE_STAR)
-        awaitMore()
-    }
+    private fun openMore() = home.openMore()
 
-    private fun openBookmarks() {
-        openMore()
-        key(KeyEvent.KEYCODE_1)
-        awaitText(str(R.string.bookmarks_title))
-    }
+    private fun openBookmarks() = home.openBookmarks()
 
-    private fun openHistory() {
-        openMore()
-        key(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.history_title))
-    }
+    private fun openHistory() = home.openHistory()
 
-    private fun openSettings() {
-        openMore()
-        key(KeyEvent.KEYCODE_3)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
-    private fun openLicences() {
-        openSettings()
-        key(KeyEvent.KEYCODE_9)
-        awaitText(str(R.string.licences_title))
-    }
+    private fun openLicences() = settingsScreen.openLicences()
 
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitHome()
-        awaitText("1 Alpha")
-        intoList()
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = browser.activity.liveWebView()
-        browser.assertTextDisplayed(page)
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
 
     // ------------------------------------------- CTR-02 focus-ring ownership
 
@@ -98,50 +72,52 @@ class ContractsFlowTest : FlowTestBase() {
         // The active filter chip also reports Selected — it is the chosen
         // filter, a tab-like state — whether or not it draws a ring. Count the
         // focus-ring rule on the address row and the list rows instead.
+        val focusRing = hasText(str(R.string.home_address)) or
+            hasText("1 Bravo") or hasText("2 Alpha")
+
         // The address row owns arrival focus, so its ring must be visible.
-        browser.assertTextSelected(str(R.string.home_address))
-        contracts.assertSelectedFocusRingCount(1, str(R.string.home_address), "1 Bravo", "2 Alpha")
+        composeRule.onNodeWithText(str(R.string.home_address)).assertIsSelected()
+        composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(1)
 
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        contracts.assertSelectedFocusRingCount(0, str(R.string.home_address), "1 Bravo", "2 Alpha")
+        composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(0)
 
         // The list owns focus: exactly the anchored row is selected.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("1 Bravo")
-        contracts.assertSelectedFocusRingCount(1, str(R.string.home_address), "1 Bravo", "2 Alpha")
+        composeRule.onNodeWithText("1 Bravo").assertIsSelected()
+        composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(1)
 
         // Up leaves the list for the address row directly: the row's ring must
         // go and the address row's must appear in the same press.
         key(KeyEvent.KEYCODE_DPAD_UP)
-        browser.assertTextSelected(str(R.string.home_address))
-        contracts.assertSelectedFocusRingCount(1, str(R.string.home_address), "1 Bravo", "2 Alpha")
+        composeRule.onNodeWithText(str(R.string.home_address)).assertIsSelected()
+        composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(1)
 
         // The chip is still reachable by Down from the address row (no ring),
         // and Down again returns to the list's remembered row.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        contracts.assertSelectedFocusRingCount(0, str(R.string.home_address), "1 Bravo", "2 Alpha")
+        composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(0)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("1 Bravo")
+        composeRule.onNodeWithText("1 Bravo").assertIsSelected()
     }
 
     @Test
     fun suggestionSelectionAppearsOnlyWhileTheListOwnsFocus() {
         history("https://news.example/one", "News one", 1_000L)
         awaitHome()
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-        browser.enterTextIntoField("news")
+        address.open()
+        address.type("news")
         awaitText("News one")
 
         // The field owns focus while the suggestions are visible.
-        contracts.assertNoSelectedNodes()
+        composeRule.onAllNodes(isSelected()).assertCountEquals(0)
 
         // The first row is the typed search, now above the matching history.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("Search for news")
+        composeRule.onNodeWithText("Search for news").assertIsSelected()
 
         key(KeyEvent.KEYCODE_DPAD_UP)
-        contracts.assertNoSelectedNodes()
+        composeRule.onAllNodes(isSelected()).assertCountEquals(0)
     }
 
     // ------------------------------------------------ CTR-01 focus memory
@@ -155,7 +131,7 @@ class ContractsFlowTest : FlowTestBase() {
         // focused, which must not survive the pop.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("3 ${str(R.string.more_open_settings)}")
+        composeRule.onNodeWithText("3 ${str(R.string.more_open_settings)}").assertIsSelected()
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
@@ -163,8 +139,8 @@ class ContractsFlowTest : FlowTestBase() {
 
         // More is player-like: a fresh push re-seeds to row 1, so the first
         // key press cannot act on the row the previous visit left focused.
-        browser.assertTextSelected("1 ${str(R.string.more_open_bookmarks)}")
-        browser.assertTextNotSelected("3 ${str(R.string.more_open_settings)}")
+        composeRule.onNodeWithText("1 ${str(R.string.more_open_bookmarks)}").assertIsSelected()
+        composeRule.onNodeWithText("3 ${str(R.string.more_open_settings)}").assertIsNotSelected()
     }
 
     @Test
@@ -172,7 +148,7 @@ class ContractsFlowTest : FlowTestBase() {
         awaitHome()
         openSettings()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("2 ${str(R.string.settings_text_zoom)}: 100%")
+        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%").assertIsSelected()
 
         key(KeyEvent.KEYCODE_BACK)
         awaitMore()
@@ -180,7 +156,7 @@ class ContractsFlowTest : FlowTestBase() {
         awaitHome()
         openSettings()
 
-        browser.assertTextSelected("2 ${str(R.string.settings_text_zoom)}: 100%")
+        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%").assertIsSelected()
     }
 
     @Test
@@ -188,9 +164,8 @@ class ContractsFlowTest : FlowTestBase() {
         history("https://news.example/one", "News one", 1_000L)
         history("https://news.example/two", "News two", 2_000L)
         awaitHome()
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-        browser.enterTextIntoField("news")
+        address.open()
+        address.type("news")
         awaitText("News two")
 
         // The IME owns the first Back; the second leaves Address.
@@ -203,7 +178,7 @@ class ContractsFlowTest : FlowTestBase() {
         // splice into it at the caret.
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
-        browser.assertFieldText("")
+        composeRule.onNode(hasSetTextAction()).assertTextEquals("")
     }
 
     @Test
@@ -212,14 +187,14 @@ class ContractsFlowTest : FlowTestBase() {
         openLicences()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         val second = Licenses.entries[1]
-        browser.assertTextSelected(second.name)
+        composeRule.onNodeWithText(second.name).assertIsSelected()
 
         key(KeyEvent.KEYCODE_BACK)
         awaitText(str(R.string.settings_title))
         key(KeyEvent.KEYCODE_9)
         awaitText(str(R.string.licences_title))
 
-        browser.assertTextSelected(second.name)
+        composeRule.onNodeWithText(second.name).assertIsSelected()
     }
 
     @Test
@@ -249,11 +224,11 @@ class ContractsFlowTest : FlowTestBase() {
         history(page, "Alpha", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
-        hints.assertPinned(str(R.string.hint_more)) // Home
+        composeRule.assertHintBarPinned(str(R.string.hint_more)) // Home
 
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
-        hints.assertPinned(str(R.string.hint_suggestions)) // Address
+        composeRule.assertHintBarPinned(str(R.string.hint_suggestions)) // Address
 
         // The IME owns the first Back; the second leaves Address.
         key(KeyEvent.KEYCODE_BACK)
@@ -264,19 +239,19 @@ class ContractsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_1)
         awaitText(str(R.string.bookmarks_title))
         awaitText("1 Saved page")
-        hints.assertPinned(str(R.string.delete_confirm_button)) // Bookmarks
+        composeRule.assertHintBarPinned(str(R.string.delete_confirm_button)) // Bookmarks
 
         key(KeyEvent.KEYCODE_BACK)
         awaitMore()
         key(KeyEvent.KEYCODE_2)
         awaitText(str(R.string.history_title))
-        hints.assertPinned(str(R.string.more_clear_history)) // History
+        composeRule.assertHintBarPinned(str(R.string.more_clear_history)) // History
 
         key(KeyEvent.KEYCODE_BACK)
         awaitMore()
         key(KeyEvent.KEYCODE_3)
         awaitText(str(R.string.settings_title))
-        hints.assertPinned(str(R.string.hint_adjust)) // Settings
+        composeRule.assertHintBarPinned(str(R.string.hint_adjust)) // Settings
 
         key(KeyEvent.KEYCODE_BACK)
         awaitMore()
@@ -287,10 +262,10 @@ class ContractsFlowTest : FlowTestBase() {
         intoList()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse(page))
-        browser.assertTextDisplayed(page)
+        composeRule.onNodeWithText(page).assertIsDisplayed()
         // Browse's bar is three rows deep, so its LAST row is what must sit at
         // the bottom (the render test's rule for taller bars).
-        hints.assertPinned("Address") // Browse
+        composeRule.assertHintBarPinned("Address") // Browse
     }
 
     // ----------------------------------------------------- CTR-05 nine cap
@@ -306,14 +281,14 @@ class ContractsFlowTest : FlowTestBase() {
         intoList()
 
         repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        browser.assertTextSelected("9 Page 2")
+        composeRule.onNodeWithText("9 Page 2").assertIsSelected()
 
         // Row 10 carries no number: the list is capped at nine entries, and a
         // "10 " prefix would be exactly the unnumbered-row contract violation.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.assertTextSelected("Page 1")
-        browser.assertTextDoesNotExist("10 Page 1")
-        browser.assertTextDoesNotExist("10 Page 2")
+        composeRule.onNodeWithText("Page 1").assertIsSelected()
+        composeRule.onNodeWithText("10 Page 1").assertDoesNotExist()
+        composeRule.onNodeWithText("10 Page 2").assertDoesNotExist()
 
         // Nine is still a working shortcut; ten would not be.
         key(KeyEvent.KEYCODE_9)
@@ -330,7 +305,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         // The touch path on the list row itself (not the hint bar). The row is
         // the merged clickable node carrying the numbered title.
-        browser.clickText("1 Alpha")
+        composeRule.onNodeWithText("1 Alpha").performClick()
 
         assertTop(Screen.Browse(page))
     }
@@ -342,7 +317,7 @@ class ContractsFlowTest : FlowTestBase() {
         openBookmarks()
         awaitText("1 Saved page")
 
-        browser.clickText("1 Saved page")
+        composeRule.onNodeWithText("1 Saved page").performClick()
 
         assertTop(Screen.Browse("https://saved.example/"))
     }
@@ -354,7 +329,7 @@ class ContractsFlowTest : FlowTestBase() {
         openHistory()
         awaitText("1 Alpha")
 
-        browser.clickText("1 Alpha")
+        composeRule.onNodeWithText("1 Alpha").performClick()
 
         assertTop(Screen.Browse(page))
     }

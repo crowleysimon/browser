@@ -2,19 +2,29 @@ package com.crowleysimon.browser.testing
 
 import android.app.Activity
 import android.view.KeyEvent
-import com.crowleysimon.browser.testing.robots.flow.BrowserFlowRobot
-import com.crowleysimon.browser.testing.robots.flow.FlowDialogRobot
-import com.crowleysimon.browser.testing.robots.flow.FlowHintBarRobot
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import com.crowleysimon.browser.MainActivity
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.BrowserDatabase
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.stableIdFor
+import com.crowleysimon.browser.testing.robots.AddressRobot
+import com.crowleysimon.browser.testing.robots.BrowseRobot
+import com.crowleysimon.browser.testing.robots.ConfirmDialogRobot
+import com.crowleysimon.browser.testing.robots.HomeRobot
+import com.crowleysimon.browser.testing.robots.ListsRobot
+import com.crowleysimon.browser.testing.robots.SettingsRobot
+import com.crowleysimon.browser.testing.robots.TabsRobot
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 
@@ -37,10 +47,15 @@ abstract class FlowTestBase {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val browser = BrowserFlowRobot()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
-    protected val hints = FlowHintBarRobot(browser)
-    protected val dialog = FlowDialogRobot(browser)
+    val home by lazy { HomeRobot(this) }
+    val address by lazy { AddressRobot(this) }
+    val browse by lazy { BrowseRobot(this) }
+    val tabs by lazy { TabsRobot(this) }
+    val lists by lazy { ListsRobot(this) }
+    val settingsScreen by lazy { SettingsRobot(this) }
+    val confirmDialog by lazy { ConfirmDialogRobot(this) }
 
     @Inject
     lateinit var database: BrowserDatabase
@@ -59,21 +74,21 @@ abstract class FlowTestBase {
 
     // ------------------------------------------------------------- helpers
 
-    fun str(id: Int): String = browser.activity.getString(id)
+    fun str(id: Int): String = composeRule.activity.getString(id)
 
     /** One press, through the real `Activity.dispatchKeyEvent`. */
     fun key(keyCode: Int, repeatCount: Int = 0) {
-        browser.runOnUiThread { browser.activity.dispatchKey(keyCode, repeatCount) }
-        browser.waitForIdle()
+        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode, repeatCount) }
+        composeRule.waitForIdle()
     }
 
     /** [key], returning whether the app consumed the press. */
     fun keyConsumed(keyCode: Int, repeatCount: Int = 0): Boolean {
         var consumed = false
-        browser.runOnUiThread {
-            consumed = browser.activity.dispatchKey(keyCode, repeatCount)
+        composeRule.runOnUiThread {
+            consumed = composeRule.activity.dispatchKey(keyCode, repeatCount)
         }
-        browser.waitForIdle()
+        composeRule.waitForIdle()
         return consumed
     }
 
@@ -111,11 +126,11 @@ abstract class FlowTestBase {
      * Home's `*` hint label (`hint_more`), and the wait was satisfied on Home.
      */
     fun awaitText(text: String, timeoutMillis: Long = 5_000) {
-        browser.awaitText(text, timeoutMillis)
+        composeRule.waitUntilExactlyOneExists(hasText(text), timeoutMillis)
     }
 
     fun awaitGone(text: String, timeoutMillis: Long = 5_000) {
-        browser.awaitGone(text, timeoutMillis)
+        composeRule.waitUntilDoesNotExist(hasText(text), timeoutMillis)
     }
 
     /**
@@ -132,13 +147,47 @@ abstract class FlowTestBase {
      */
     fun held(keyCode: Int, repeats: Int = 3) {
         for (repeat in 0..repeats) {
-            browser.runOnUiThread {
-                browser.activity.dispatchKeyDown(keyCode, repeat)
+            composeRule.runOnUiThread {
+                composeRule.activity.dispatchKeyDown(keyCode, repeat)
             }
-            browser.waitForIdle()
+            composeRule.waitForIdle()
         }
-        browser.runOnUiThread { browser.activity.dispatchKeyUp(keyCode, repeats) }
-        browser.waitForIdle()
+        composeRule.runOnUiThread { composeRule.activity.dispatchKeyUp(keyCode, repeats) }
+        composeRule.waitForIdle()
+    }
+
+    /** Dispatches Back through the activity's `onBackPressedDispatcher`. */
+    fun pressBack() {
+        composeRule.activityRule.scenario.onActivity {
+            it.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * Polls [predicate] on the test thread while pumping the main looper.
+     * Needed for async Room/DataStore writes whose `runBlocking` read would
+     * deadlock if evaluated on the UI thread via `composeRule.waitUntil`.
+     */
+    fun awaitCondition(what: String, timeoutMillis: Long = 5_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            if (predicate()) return
+            Thread.sleep(20)
+        }
+        fail("timed out waiting for: $what")
+    }
+
+    /** Polls [read] on the test thread until it returns [expected]. */
+    fun <T> awaitPersisted(read: () -> T, expected: T, timeoutMillis: Long = 5_000) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            if (read() == expected) return
+            Thread.sleep(20)
+        }
+        assertEquals("the write never reached the real store", expected, read())
     }
 
     /**
@@ -146,5 +195,15 @@ abstract class FlowTestBase {
      * "is the keypad live on this screen", which is what a focus regression
      * shows up as: a rendered screen where every D-pad key does nothing.
      */
-    fun somethingIsFocused(): Boolean = browser.somethingIsFocused()
+    fun somethingIsFocused(): Boolean {
+        var focused = false
+        fun walk(node: SemanticsNode) {
+            if (node.config.asSequence().any { (k, v) -> k.name == "Focused" && v == true }) {
+                focused = true
+            }
+            node.children.forEach(::walk)
+        }
+        walk(composeRule.onRoot().fetchSemanticsNode())
+        return focused
+    }
 }

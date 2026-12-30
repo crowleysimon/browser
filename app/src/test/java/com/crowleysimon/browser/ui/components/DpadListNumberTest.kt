@@ -1,6 +1,13 @@
 package com.crowleysimon.browser.ui.components
 
-import com.crowleysimon.browser.testing.robots.v2screens.DpadListRobot
+import com.crowleysimon.family.ui.components.DpadList
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -10,16 +17,25 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DpadListNumberTest {
     @get:Rule
-    val dpadList = DpadListRobot()
+    val composeRule = createComposeRule()
 
     @Test
     fun `number keys confirm only the numbered items`() {
         val confirmed = mutableListOf<String>()
-        dpadList.showNumberedItems(onConfirm = { confirmed += it })
+        composeRule.setContent {
+            DpadList(
+                items = listOf("one", "two", "three"),
+                keyOf = { it },
+                selectedIndex = 0,
+                onSelectedIndexChange = {},
+                onConfirm = { confirmed += it },
+                numberedItems = 2,
+            ) { item, _ -> Text(item) }
+        }
 
-        dpadList.pressOne()
-        dpadList.pressTwo()
-        dpadList.pressThree()
+        composeRule.onRoot().performKeyInput { pressKey(Key.One) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.Three) }
 
         assertEquals(listOf("one", "two"), confirmed)
     }

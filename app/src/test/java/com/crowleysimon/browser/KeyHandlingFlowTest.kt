@@ -1,10 +1,15 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.assertConsumed
-import com.crowleysimon.browser.testing.robots.flow.keyhandling.KeyHandlingFlowRobot
+import com.crowleysimon.browser.testing.dispatchKeyDown
+import com.crowleysimon.browser.testing.dispatchKeyUp
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -42,28 +47,17 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class KeyHandlingFlowTest : FlowTestBase() {
 
-    private val keyHandling = KeyHandlingFlowRobot(browser)
-
     @Inject
     lateinit var settings: SettingsStore
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
     private fun nightIsOn() = runBlocking { settings.nightMode.first() }
 
-    /**
-     * `MainActivity`'s pound handler writes from `lifecycleScope`, so the store
-     * settles a frame or two after the key. Poll from the TEST thread, pumping
-     * the looper between reads: a `ComposeTestRule.waitUntil` would run the
-     * condition on the UI thread and block the write it is waiting for.
-     */
-    private fun awaitNight(expected: Boolean) = keyHandling.awaitNight(expected, ::nightIsOn)
+    private fun awaitNight(expected: Boolean) =
+        awaitPersisted(::nightIsOn, expected)
 
-    /** Down from the address row to the filter chip, Down again into the list. */
-    private fun intoList() {
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-    }
+    private fun intoList() = home.intoList()
 
     /**
      * Five history rows, seeded oldest first so the list reads newest first:
@@ -184,8 +178,9 @@ class KeyHandlingFlowTest : FlowTestBase() {
         held(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
         awaitText("1 Saved page")
 
-        browser.assertTextDisplayed(str(R.string.home_filter_bookmarks))
-        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
+        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
+            .assertIsDisplayed()
+            .assertIsSelected()
         assertTop(Screen.Home)
     }
 
@@ -280,7 +275,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
 
         // Up from row 1 lands on the address row in one press: it must not
         // detour through the chip, nor wrap round to the last row.
-        browser.assertTextSelected(str(R.string.home_address))
+        composeRule.onNodeWithText(str(R.string.home_address)).assertIsSelected()
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Address)
@@ -298,9 +293,10 @@ class KeyHandlingFlowTest : FlowTestBase() {
         // the parity with a control first: one Left must move off Recents,
         // selection and rows together.
         key(KeyEvent.KEYCODE_DPAD_LEFT)
-        browser.assertTextDisplayed(str(R.string.home_filter_bookmarks))
-        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
-        browser.assertTextDisplayed("1 Saved page")
+        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
+            .assertIsDisplayed()
+            .assertIsSelected()
+        composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
 
         // A held Left is an initial press plus one auto-repeat: two more cycles
         // on top of the control's single cycle, an odd total of three, so the
@@ -310,9 +306,10 @@ class KeyHandlingFlowTest : FlowTestBase() {
         // below; a Left that did nothing at all fails the control above.
         held(KeyEvent.KEYCODE_DPAD_LEFT, repeats = 1)
 
-        browser.assertTextDisplayed(str(R.string.home_filter_bookmarks))
-        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
-        browser.assertTextDisplayed("1 Saved page")
+        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
+            .assertIsDisplayed()
+            .assertIsSelected()
+        composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
     }
 
     // ------------------------------------------------------ hardware keys
@@ -357,8 +354,19 @@ class KeyHandlingFlowTest : FlowTestBase() {
      * tens of milliseconds apart, so the pause is the realistic spacing that
      * makes "one toggle, not four" observable.
      */
-    private fun heldPoundSettling(repeats: Int = 3) =
-        keyHandling.heldPoundSettling(repeats)
+    private fun heldPoundSettling(repeats: Int = 3) {
+        for (repeat in 0..repeats) {
+            composeRule.runOnUiThread {
+                composeRule.activity.dispatchKeyDown(KeyEvent.KEYCODE_POUND, repeat)
+            }
+            composeRule.waitForIdle()
+            Thread.sleep(100)
+        }
+        composeRule.runOnUiThread {
+            composeRule.activity.dispatchKeyUp(KeyEvent.KEYCODE_POUND, repeats)
+        }
+        composeRule.waitForIdle()
+    }
 
     @Test
     fun aHeldPoundTogglesNightModeOnce() {
@@ -422,7 +430,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
         assertTrue(
             "Back at the root has nothing to pop, so it finishes the app",
-            keyHandling.isActivityFinishing(),
+            composeRule.activity.isFinishing,
         )
     }
 
@@ -511,8 +519,9 @@ class KeyHandlingFlowTest : FlowTestBase() {
         awaitHome()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        browser.assertTextDisplayed(str(R.string.home_filter_bookmarks))
-        browser.assertTextSelected(str(R.string.home_filter_bookmarks))
+        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
+            .assertIsDisplayed()
+            .assertIsSelected()
 
         // Cycling leaves focus on the chip, so Down from there must still reach
         // the list rather than being swallowed — the list now shows the

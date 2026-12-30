@@ -1,10 +1,11 @@
 package com.crowleysimon.browser.ui.screens.lists
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.crowleysimon.browser.FakeBookmarkSource
 import com.crowleysimon.browser.FakeHistorySource
-import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
-import com.crowleysimon.browser.testing.robots.legacycomponents.ListContentRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
@@ -28,7 +29,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ListsViewModelTest {
     @get:Rule
-    val compose = LegacyScreenTestHarness()
+    val compose = createComposeRule()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val history = FakeHistorySource()
@@ -199,17 +200,44 @@ class ListsViewModelTest {
 @Config(sdk = [34])
 class ListContentTest {
     @get:Rule
-    val listContent = ListContentRobot()
+    val compose = createComposeRule()
 
     @Test
     fun bookmarksContent_rendersNumberedRowsAndEmptyState() {
-        listContent.showBookmarksContent()
-        listContent.assertBookmarksContent()
+        compose.setContent {
+            ListContent(
+                title = "Bookmarks",
+                emptyTitle = "No bookmarks yet",
+                emptyHint = "",
+                rows = listOf(
+                    ListRow(id = "b1", title = "Mark 1", url = "https://bm1.org"),
+                    ListRow(id = "b2", title = "Mark 2", url = "https://bm2.org"),
+                ),
+                selected = 0,
+                onSelectedChange = {},
+                onActivate = {},
+                onMore = {},
+            )
+        }
+        compose.onNodeWithText("1 Mark 1").assertIsDisplayed()
+        compose.onNodeWithText("2 Mark 2").assertIsDisplayed()
+        compose.onNodeWithText("More").assertExists()
     }
 
     @Test
     fun listContent_showsEmptyState() {
-        listContent.showEmptyHistoryContent()
-        listContent.assertEmptyHistoryContent()
+        compose.setContent {
+            ListContent(
+                title = "History",
+                emptyTitle = "No history yet",
+                emptyHint = "",
+                rows = emptyList(),
+                selected = 0,
+                onSelectedChange = {},
+                onActivate = {},
+                onMore = {},
+            )
+        }
+        compose.onNodeWithText("No history yet").assertIsDisplayed()
     }
 }

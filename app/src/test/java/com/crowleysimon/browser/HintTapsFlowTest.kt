@@ -2,10 +2,16 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import android.webkit.WebView
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.liveWebView
-import com.crowleysimon.browser.testing.robots.flow.hinttaps.HintTapsRobot
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.PageCss
@@ -35,46 +41,23 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class HintTapsFlowTest : FlowTestBase() {
 
-    private val hintTaps = HintTapsRobot(browser)
-
     @Inject
     lateinit var settings: SettingsStore
 
     private val page = "https://one.example/"
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
-    private fun openAddress() {
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-    }
+    private fun openAddress() = address.open()
 
-    /** Home → More (the `*` key), the production route to the menu. */
-    private fun openMore() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: only the More menu renders this numbered row.
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-    }
+    private fun openMore() = home.openMore()
 
-    /** Home → More → Settings (digit 3, so a remembered More selection cannot interfere). */
-    private fun openSettings() {
-        openMore()
-        key(KeyEvent.KEYCODE_3)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitHome()
-        awaitText("1 Alpha")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = browser.activity.liveWebView()
-        browser.assertTextDisplayed(page)
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
+
+    private fun deliverLinks(webView: WebView, links: JSONArray) =
+        browse.deliverLinks(webView, links)
 
     // ------------------------------------------------------------------ Home
 
@@ -87,7 +70,7 @@ class HintTapsFlowTest : FlowTestBase() {
         // `* More` is wired to controller.handleKey(Star), the same call the
         // key makes; the selected row's url rides along for the destructive
         // action to use.
-        browser.clickText(str(R.string.hint_more))
+        composeRule.onNodeWithText(str(R.string.hint_more)).performClick()
 
         assertTop(Screen.More(HomeFilter.RECENTS, page))
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
@@ -100,10 +83,13 @@ class HintTapsFlowTest : FlowTestBase() {
         history(page, "Alpha", 1_000L)
         awaitHome()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.waitForIdle()
-        hintTaps.clickDisplayedText(str(R.string.hint_filter))
-        browser.waitForIdle()
-        browser.assertTextDisplayed(str(R.string.home_subtitle_bookmarks), substring = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.hint_filter))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.home_subtitle_bookmarks), substring = true)
+            .assertIsDisplayed()
 
         // Address: after Back releases the field and the suggestions own focus,
         // tapping Back Close runs the same pop as the hardware Back.
@@ -111,22 +97,22 @@ class HintTapsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         awaitText(str(R.string.address_hint))
         key(KeyEvent.KEYCODE_BACK)
-        browser.waitForIdle()
-        hintTaps.assertTagDisplayed("hint-Back")
-        hintTaps.clickText(str(R.string.hint_close))
-        browser.waitForIdle()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hint-Back").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.hint_close)).performClick()
+        composeRule.waitForIdle()
         assertTop(Screen.Home)
         awaitHome()
 
         // Browse link mode: 1-9 remains a hardware key and the on-page badges
         // still explain it, but the bar must not draw a second, inert 1-9 Open
         // chip beside the tappable OK Open.
-        hintTaps.clickText(str(R.string.home_filter_recents))
-        browser.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.home_filter_recents)).performClick()
+        composeRule.waitForIdle()
         val webView = openPage()
         key(KeyEvent.KEYCODE_5)
-        hintTaps.deliverLinks(webView, JSONArray().put("https://one.example/link"))
-        hintTaps.assertNoText("1-9")
+        deliverLinks(webView, JSONArray().put("https://one.example/link"))
+        composeRule.onAllNodesWithText("1-9").assertCountEquals(0)
     }
 
     // --------------------------------------------------------------- Address
@@ -135,11 +121,10 @@ class HintTapsFlowTest : FlowTestBase() {
     fun addressGoHintOpensTheTypedAddress() {
         awaitHome()
         openAddress()
-        browser.enterTextIntoField("example.com")
-        browser.waitForIdle()
+        address.type("example.com")
 
         // `OK Go` is the hint for the `activate` closure OK also runs.
-        hintTaps.clickText(str(R.string.hint_go))
+        composeRule.onNodeWithText(str(R.string.hint_go)).performClick()
 
         assertTop(Screen.Browse("https://example.com"))
     }
@@ -151,8 +136,8 @@ class HintTapsFlowTest : FlowTestBase() {
 
         // While the field owns the IME the bar offers Hide keyboard. Tapping it
         // releases the field so the next Back pops.
-        hintTaps.clickText("Hide keyboard")
-        browser.waitForIdle()
+        composeRule.onNodeWithText("Hide keyboard").performClick()
+        composeRule.waitForIdle()
         key(KeyEvent.KEYCODE_BACK)
 
         assertTop(Screen.Home)
@@ -164,18 +149,18 @@ class HintTapsFlowTest : FlowTestBase() {
         history("https://news.example/story", "Example news story", 1_000L)
         awaitHome()
         openAddress()
-        browser.waitForIdle()
+        composeRule.waitForIdle()
         awaitText("Example news story")
 
         // Move focus into the list so the bar advertises Open for the selected row.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        browser.waitForIdle()
-        hintTaps.assertSelected("Example news story")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Example news story").assertIsSelected()
 
         // The visible OK hint must open that selected suggestion, not re-run the
         // typed-text branch (which has nothing typed here).
-        hintTaps.clickTag("hint-OK")
-        browser.waitForIdle()
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.waitForIdle()
 
         assertTop(Screen.Browse("https://news.example/story"))
     }
@@ -188,8 +173,8 @@ class HintTapsFlowTest : FlowTestBase() {
 
         // `* Read` is the touch form of the `*` key: it must ask the live
         // WebView for the Readability payload with the result callback.
-        hintTaps.clickText(str(R.string.hint_read))
-        browser.waitForIdle()
+        composeRule.onNodeWithText(str(R.string.hint_read)).performClick()
+        composeRule.waitForIdle()
 
         val shadow = shadowOf(webView)
         assertTrue(
@@ -207,18 +192,18 @@ class HintTapsFlowTest : FlowTestBase() {
         val webView = openPage()
         runBlocking { assertEquals(false, settings.nightMode.first()) }
 
-        hintTaps.clickText(str(R.string.hint_night))
+        composeRule.onNodeWithText(str(R.string.hint_night)).performClick()
 
         // The store settles asynchronously and the screen's effect follows it.
         repeat(100) {
-            browser.waitForIdle()
+            composeRule.waitForIdle()
             if (runBlocking { settings.nightMode.first() }) return@repeat
             Thread.sleep(20)
         }
         assertEquals(true, runBlocking { settings.nightMode.first() })
 
         repeat(100) {
-            browser.waitForIdle()
+            composeRule.waitForIdle()
             if (shadowOf(webView).lastEvaluatedJavascript ==
                 PageCss.injectJs(PageCss.nightOverrideCss())
             ) {
@@ -241,9 +226,12 @@ class HintTapsFlowTest : FlowTestBase() {
         openSettings()
 
         // Row 1 is the search engine; Adjust runs the same adjust(+1) as Right.
-        hintTaps.clickText(str(R.string.hint_adjust))
+        composeRule.onNodeWithText(str(R.string.hint_adjust)).performClick()
 
-        awaitText("1 ${str(R.string.settings_search_engine)}: Startpage", 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 ${str(R.string.settings_search_engine)}: Startpage"),
+            5_000,
+        )
         assertEquals("STARTPAGE", runBlocking { settings.searchEngine.first() }.name)
     }
 }

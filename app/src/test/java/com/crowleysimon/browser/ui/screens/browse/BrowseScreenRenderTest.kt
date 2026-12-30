@@ -1,6 +1,20 @@
 package com.crowleysimon.browser.ui.screens.browse
 
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -9,13 +23,16 @@ import com.crowleysimon.browser.FailingSettingsDataStore
 import com.crowleysimon.browser.R
 import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.settings.SettingsStore
-import com.crowleysimon.browser.testing.robots.v2screens.BrowseScreenRenderRobot
+import com.crowleysimon.browser.testing.assertHintBarPinned
+import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.testing.str
+import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.nav.AppController
 import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +50,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -46,7 +64,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class BrowseScreenRenderTest {
     @get:Rule
-    val browse = BrowseScreenRenderRobot()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(testDispatcher + SupervisorJob())
@@ -83,7 +101,12 @@ class BrowseScreenRenderTest {
     private fun vm() = BrowseViewModel(history, bookmarks, settings, blocklistState)
 
     private fun show(url: String = "https://example.org", vm: BrowseViewModel = vm()) {
-        browse.show(url, navigator, vm, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                BrowseScreen(initialUrl = url, navigator = navigator, viewModel = vm)
+            }
+        }
+        compose.waitForIdle()
     }
 
     @Test
@@ -93,10 +116,10 @@ class BrowseScreenRenderTest {
 
         // The strip is the only text on this screen besides the hints: until
         // the page has a title the URL is what tells the user where they are.
-        browse.assertTextDisplayed("https://example.org")
+        compose.onNodeWithText("https://example.org").assertIsDisplayed()
         // Browse's bar is three rows deep, so the last row is what has to be
         // at the bottom.
-        browse.assertHintBarPinnedToBottom("Address")
+        compose.assertHintBarPinned("Address")
     }
 
     @Test
@@ -158,9 +181,9 @@ class BrowseScreenRenderTest {
             R.string.hint_save,
             R.string.hint_links,
             R.string.hint_reload,
-        ).forEach { id -> browse.assertTextDisplayed(str(id)) }
-        browse.assertTextDisplayed("Address")
-        browse.assertTextCount(str(R.string.hint_zoom), 0)
+        ).forEach { id -> compose.onNodeWithText(str(id)).assertIsDisplayed() }
+        compose.onNodeWithText("Address").assertIsDisplayed()
+        compose.onAllNodesWithText(str(R.string.hint_zoom)).assertCountEquals(0)
     }
 
     @Test
@@ -172,23 +195,27 @@ class BrowseScreenRenderTest {
             """{"title":"Article","content":"<p>article</p>","textContent":"""" +
                 "x".repeat(200) + """"}""",
         )
-        browse.waitForIdle()
+        compose.waitForIdle()
         assertEquals(BrowseMode.READER, vm.state.value.mode)
 
         // `*` exits the generated Reader document instead of extracting it
         // again, so the bar must name that destination rather than repeating
         // "Read". Literal so the assertion still compiles when the production
         // change that adds the string is reverted.
-        browse.assertTagTextDisplayed("hint-*", "Web")
-        browse.assertTagTextDoesNotExist("hint-*", str(R.string.hint_read))
+        compose.onNode(
+            hasTestTag("hint-*") and hasText("Web"),
+        ).assertIsDisplayed()
+        compose.onNode(
+            hasTestTag("hint-*") and hasText(str(R.string.hint_read)),
+        ).assertDoesNotExist()
 
         // reload() only fetches a WEB page; in Reader mode 8 returns
         // immediately, so the bar must not advertise a key that does nothing.
-        browse.assertTextCount(str(R.string.hint_reload), 0)
+        compose.onAllNodesWithText(str(R.string.hint_reload)).assertCountEquals(0)
 
         // Tapping the named exit returns to the live page.
-        browse.clickTagText("hint-*", "Web")
-        browse.waitForIdle()
+        compose.onNode(hasTestTag("hint-*") and hasText("Web")).performClick()
+        compose.waitForIdle()
         assertEquals(BrowseMode.WEB, vm.state.value.mode)
     }
 
@@ -200,11 +227,13 @@ class BrowseScreenRenderTest {
         // Address is the visible route to a new URL for a keypad user who does
         // not guess OK or Call. Literal so the assertion still compiles when
         // the production change that adds the hint string is reverted.
-        browse.assertTextDisplayed("Address")
+        compose.onNodeWithText("Address").assertIsDisplayed()
 
         // OK on the page still opens Address.
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_DPAD_CENTER)
-        browse.waitForIdle()
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_DPAD_CENTER, true)
+        }
+        compose.waitForIdle()
 
         assertEquals(Screen.Address, navigator.top)
     }
@@ -216,10 +245,10 @@ class BrowseScreenRenderTest {
         show(vm = vm)
 
         vm.onTitle("Example Domain")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed("Example Domain")
-        browse.assertTextCount("https://example.org", 0)
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
+        compose.onAllNodesWithText("https://example.org").assertCountEquals(0)
     }
 
     @Test
@@ -230,7 +259,14 @@ class BrowseScreenRenderTest {
         // The strip used to float over the WebView's top edge, so the page's
         // first row was permanently clipped behind it. The page must start at
         // or below the strip's bottom while the strip is showing.
-        browse.assertPageDoesNotStartUnderStatusStrip()
+        val page = compose.onNodeWithTag("browse-page").fetchSemanticsNode()
+        val strip = compose.onNodeWithTag("browse-status-strip").fetchSemanticsNode()
+        val stripBottom = strip.positionInRoot.y + strip.size.height
+        assertTrue(
+            "page top ${page.positionInRoot.y} must not sit under the visible strip " +
+                "(bottom $stripBottom)",
+            page.positionInRoot.y >= stripBottom,
+        )
     }
 
     @Test
@@ -239,16 +275,20 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
         vm.onTitle("Example Domain")
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Example Domain")
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
 
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_DPAD_DOWN)
-        browse.waitForIdle()
-        browse.assertTextDoesNotExist("Example Domain")
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_DPAD_DOWN, true)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertDoesNotExist()
 
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_DPAD_UP)
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Example Domain")
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_DPAD_UP, true)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
     }
 
     @Test
@@ -257,28 +297,40 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
         vm.onTitle("Example Domain")
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Example Domain")
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
 
-        val pageHeightBefore = browse.pageHeight()
+        val webView = compose.activity.liveWebView()
+        val pageHeightBefore = compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height
 
         // A finger drag: the scroll callback fires while the touch is still down.
         // Moving the header here would resize the WebView under the gesture and
         // cancel the drag, which is what makes touch scrolling feel resisted.
-        browse.startTouchScroll()
-        browse.waitForIdle()
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 100f, 100f, 0),
+            )
+            webView.scrollTo(0, 200)
+        }
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed("Example Domain")
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
         assertEquals(
             "the page must keep its size while the finger is still down",
             pageHeightBefore,
-            browse.pageHeight(),
+            compose.onNodeWithTag("browse-page").fetchSemanticsNode().size.height,
         )
 
-        browse.finishTouchScrollAndAdvanceClock()
-        browse.waitForIdle()
+        compose.runOnUiThread {
+            webView.dispatchTouchEvent(
+                MotionEvent.obtain(0, 10, MotionEvent.ACTION_UP, 100f, 100f, 0),
+            )
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
 
-        browse.assertTextDoesNotExist("Example Domain")
+        compose.onNodeWithText("Example Domain").assertDoesNotExist()
     }
 
     @Test
@@ -287,17 +339,19 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
         vm.onTitle("Example Domain")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_DPAD_DOWN)
-        browse.waitForIdle()
-        browse.assertTextDoesNotExist("Example Domain")
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_DPAD_DOWN, true)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Example Domain").assertDoesNotExist()
 
-        browse.clickText(str(R.string.hint_save))
-        browse.waitForIdle()
+        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed(str(R.string.browse_saved))
-        browse.assertTextDisplayed("Example Domain")
+        compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
+        compose.onNodeWithText("Example Domain").assertIsDisplayed()
     }
 
     @Test
@@ -309,20 +363,20 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
 
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_1)
-        browse.clickText(str(R.string.hint_night))
-        browse.waitForIdle()
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_1, true) }
+        compose.onNodeWithText(str(R.string.hint_night)).performClick()
+        compose.waitForIdle()
 
         assertEquals(90, vm.state.value.zoom)
         assertEquals(95, vm.state.value.pageZoom)
         assertTrue(vm.state.value.night)
-        browse.assertTextDisplayed(str(R.string.browse_save_failed))
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertIsDisplayed()
 
         faults.failReads = false
         faults.failWrites = false
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_3)
-        browse.assertTextDoesNotExist(str(R.string.browse_save_failed))
-        browse.waitForIdle()
+        compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_3, true) }
+        compose.onNodeWithText(str(R.string.browse_save_failed)).assertDoesNotExist()
+        compose.waitForIdle()
         assertEquals(100, vm.state.value.zoom)
         assertEquals(100, vm.state.value.pageZoom)
     }
@@ -336,11 +390,11 @@ class BrowseScreenRenderTest {
         vm.onTitle("IT Chicken Road 2")
         // A typo redirect: the title is unchanged, but the page is now elsewhere.
         vm.onPageFinished("https://prefcasino.com/...")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed("IT Chicken Road 2")
-        browse.assertTextDisplayed("prefcasino.com")
-        browse.assertTextCount("en.wikipedia.org", 0)
+        compose.onNodeWithText("IT Chicken Road 2").assertIsDisplayed()
+        compose.onNodeWithText("prefcasino.com").assertIsDisplayed()
+        compose.onAllNodesWithText("en.wikipedia.org").assertCountEquals(0)
     }
 
     @Test
@@ -349,10 +403,10 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
 
-        browse.clickText(str(R.string.hint_save))
-        browse.waitForIdle()
+        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed(str(R.string.browse_saved))
+        compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
         assertEquals(listOf("https://example.org" to "https://example.org"), bookmarks.saved)
     }
 
@@ -363,11 +417,11 @@ class BrowseScreenRenderTest {
         show(vm = vm)
 
         repeat(3) { vm.onBlockedRequest() }
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         // The count tells the user their blocklist is actually doing
         // something; it must render the plural form with the number in it.
-        browse.assertTextDisplayed("3 blocked", substring = true)
+        compose.onNodeWithText("3 blocked", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -380,25 +434,25 @@ class BrowseScreenRenderTest {
         // and saved message are all on the strip before the refusal.
         vm.onTitle("Previous page")
         repeat(2) { vm.onBlockedRequest() }
-        browse.clickText(str(R.string.hint_save))
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Previous page")
-        browse.assertTextDisplayed("one.example")
-        browse.assertTextDisplayed("2 blocked", substring = true)
-        browse.assertTextDisplayed(str(R.string.browse_saved))
+        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+        compose.onNodeWithText("2 blocked", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
 
         // An http navigation from that page is refused (the
         // shouldOverrideUrlLoading path): no start() reset runs, so the
         // previous page's identity must not linger above the error pane.
         vm.onHttpRefused("http://insecure.example/")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed(str(R.string.browse_error_https))
-        browse.assertTextDisplayed("http://insecure.example/")
-        browse.assertTextCount("Previous page", 0)
-        browse.assertTextCount("one.example", 0, substring = true)
-        browse.assertTextCount("blocked", 0, substring = true)
-        browse.assertTextCount(str(R.string.browse_saved), 0)
+        compose.onNodeWithText(str(R.string.browse_error_https)).assertIsDisplayed()
+        compose.onNodeWithText("http://insecure.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("blocked", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.browse_saved)).assertCountEquals(0)
     }
 
     @Test
@@ -408,17 +462,17 @@ class BrowseScreenRenderTest {
         show(url = "https://one.example/", vm = vm)
 
         vm.onTitle("Previous page")
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Previous page")
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
 
         // An in-page navigation fails: the failing page's onPageFinished may
         // never arrive, so the error callback itself must name the destination.
         vm.onLoadError("https://failing.example/", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed("https://failing.example/")
-        browse.assertTextCount("Previous page", 0)
-        browse.assertTextCount("one.example", 0, substring = true)
+        compose.onNodeWithText("https://failing.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -428,17 +482,17 @@ class BrowseScreenRenderTest {
         show(url = "https://one.example/", vm = vm)
 
         vm.onTitle("Previous page")
-        browse.waitForIdle()
-        browse.assertTextDisplayed("Previous page")
+        compose.waitForIdle()
+        compose.onNodeWithText("Previous page").assertIsDisplayed()
 
         // The certificate is rejected while the previous page was current; the
         // strip must name the page that failed, not the one it replaced.
         vm.onSslError("https://expired.example/")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed("https://expired.example/")
-        browse.assertTextCount("Previous page", 0)
-        browse.assertTextCount("one.example", 0, substring = true)
+        compose.onNodeWithText("https://expired.example/").assertIsDisplayed()
+        compose.onAllNodesWithText("Previous page").assertCountEquals(0)
+        compose.onAllNodesWithText("one.example", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -448,13 +502,14 @@ class BrowseScreenRenderTest {
         show(url = "http://insecure.example", vm = vm)
 
         vm.onHttpRefused("http://insecure.example")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTextDisplayed(str(R.string.browse_error_https))
+        compose.onNodeWithText(str(R.string.browse_error_https)).assertIsDisplayed()
         // Retrying this URL can never succeed, so the pane names the way out:
         // editing the address. Literal so the assertion still compiles when the
         // production change that adds the resource is reverted.
-        browse.assertTextDisplayed("Press OK to edit the address, Back to leave")
+        compose.onNodeWithText("Press OK to edit the address, Back to leave")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -464,11 +519,12 @@ class BrowseScreenRenderTest {
         show(vm = vm)
 
         vm.onLoadError("https://example.org", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         // The pane stacks the title and the reason into one Text.
-        browse.assertTextDisplayed(str(R.string.browse_error_title), substring = true)
-        browse.assertTextDisplayed("net down", substring = true)
+        compose.onNodeWithText(str(R.string.browse_error_title), substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("net down", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -478,14 +534,16 @@ class BrowseScreenRenderTest {
         show(vm = vm)
 
         vm.onLoadError("https://example.org", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         // The error pane is the screen's shortest state: without a weighted
         // child the pane takes the whole column and pushes the bar off the
         // bottom edge instead of letting it pin there. OK is the only hint the
         // pane's retry bar names, so it is the bar's last (and only) row.
-        browse.assertTagTextDisplayed("hint-OK", str(R.string.browse_error_retry_action))
-        browse.assertHintBarPinnedToBottom("OK")
+        compose.onNode(
+            hasTestTag("hint-OK") and hasText(str(R.string.browse_error_retry_action)),
+        ).assertIsDisplayed()
+        compose.assertHintBarPinned("OK")
     }
 
     @Test
@@ -493,24 +551,26 @@ class BrowseScreenRenderTest {
         navigator.push(Screen.Browse("https://example.org"))
         val vm = vm()
         show(vm = vm)
-        val webView = browse.liveWebView()
+        val webView = compose.activity.liveWebView()
 
         // HTTPS refusal: the pane's only action is editing the refused
         // address, so the bar must name that instead of the hidden page's
         // Read/Night/Save/Address/Links/More/Reload/Tabs.
         vm.onHttpRefused("http://insecure.example")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTagTextDisplayed("hint-OK", str(R.string.browse_error_edit_action))
+        compose.onNode(
+            hasTestTag("hint-OK") and hasText(str(R.string.browse_error_edit_action)),
+        ).assertIsDisplayed()
         assertNoPageHints()
 
         // 2, 8 and * belong to the page that the pane replaced. They must not
         // bookmark or reload the previous page, or run Readability on it.
-        val javascriptBefore = browse.lastEvaluatedJavascript(webView)
+        val javascriptBefore = shadowOf(webView).lastEvaluatedJavascript
         pressDpad(KeyEvent.KEYCODE_2)
         pressDpad(KeyEvent.KEYCODE_8)
-        browse.dispatchHardwareKey(controller, HardwareKey.Star)
-        browse.waitForIdle()
+        compose.runOnUiThread { controller.handleKey(HardwareKey.Star) }
+        compose.waitForIdle()
 
         assertEquals(
             "2 must not bookmark the hidden page",
@@ -525,15 +585,17 @@ class BrowseScreenRenderTest {
         assertEquals(
             "* must not run Readability on the hidden page",
             javascriptBefore,
-            browse.lastEvaluatedJavascript(webView),
+            shadowOf(webView).lastEvaluatedJavascript,
         )
 
         // A generic load failure retries on OK, matching the pane's wording.
         vm.retry()
         vm.onLoadError("https://example.org", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
-        browse.assertTagTextDisplayed("hint-OK", str(R.string.browse_error_retry_action))
+        compose.onNode(
+            hasTestTag("hint-OK") and hasText(str(R.string.browse_error_retry_action)),
+        ).assertIsDisplayed()
         assertNoPageHints()
     }
 
@@ -543,7 +605,7 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
         vm.onLoadError("https://example.org", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         pressDpad(KeyEvent.KEYCODE_5)
 
@@ -554,9 +616,11 @@ class BrowseScreenRenderTest {
             "5 must not enter link mode while the error pane is showing",
             vm.state.value.linkMode,
         )
-        browse.assertTextCount(str(R.string.hint_open), 0)
-        browse.assertTextCount("1-9", 0)
-        browse.assertTagTextDisplayed("hint-OK", str(R.string.browse_error_retry_action))
+        compose.onAllNodesWithText(str(R.string.hint_open)).assertCountEquals(0)
+        compose.onAllNodesWithText("1-9").assertCountEquals(0)
+        compose.onNode(
+            hasTestTag("hint-OK") and hasText(str(R.string.browse_error_retry_action)),
+        ).assertIsDisplayed()
 
         // OK must still perform the bar's visible action: retry, not open a
         // link that the hidden page never reported.
@@ -565,8 +629,8 @@ class BrowseScreenRenderTest {
     }
 
     private fun pressDpad(keyCode: Int) {
-        browse.dispatchDpad(controller, keyCode)
-        browse.waitForIdle()
+        compose.runOnUiThread { controller.dpadHandler?.invoke(keyCode, true) }
+        compose.waitForIdle()
     }
 
     private fun assertNoPageHints() {
@@ -580,7 +644,7 @@ class BrowseScreenRenderTest {
             R.string.hint_reload,
             R.string.hint_tabs,
         ).forEach { id ->
-            browse.assertTextCount(str(id), 0)
+            compose.onAllNodesWithText(str(id)).assertCountEquals(0)
         }
     }
 
@@ -590,13 +654,16 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
         vm.onLoadError("https://example.org", "net down")
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         // The bar now repeats the pane's label, so target the pane's button.
-        browse.clickPageAction("Retry")
-        browse.waitForIdle()
+        compose.onNode(
+            hasText("Retry") and hasAnyAncestor(hasTestTag("browse-page")),
+        ).performClick()
+        compose.waitForIdle()
 
-        browse.assertTextCount(str(R.string.browse_error_title), 0, substring = true)
+        compose.onAllNodesWithText(str(R.string.browse_error_title), substring = true)
+            .assertCountEquals(0)
         assertEquals(Screen.Browse("https://example.org"), navigator.top)
     }
 
@@ -609,15 +676,17 @@ class BrowseScreenRenderTest {
 
         // 8 is the bar's Reload key; before it existed a healthy page had no
         // reload path at all.
-        browse.dispatchDpad(controller, KeyEvent.KEYCODE_8)
-        browse.waitForIdle()
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_8, true)
+        }
+        compose.waitForIdle()
 
         assertEquals(1, vm.state.value.reloadToken)
         // Literal so the assertion still compiles when the production change
         // that adds the hint string is reverted.
-        browse.assertTextDisplayed("Reload")
-        browse.clickText("Reload")
-        browse.waitForIdle()
+        compose.onNodeWithText("Reload").assertIsDisplayed()
+        compose.onNodeWithText("Reload").performClick()
+        compose.waitForIdle()
         assertEquals(2, vm.state.value.reloadToken)
     }
 
@@ -628,11 +697,13 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(url = url, vm = vm)
         vm.onHttpRefused(url)
-        browse.waitForIdle()
+        compose.waitForIdle()
 
         // The bar now repeats the pane's label, so target the pane's button.
-        browse.clickPageAction("Edit address")
-        browse.waitForIdle()
+        compose.onNode(
+            hasText("Edit address") and hasAnyAncestor(hasTestTag("browse-page")),
+        ).performClick()
+        compose.waitForIdle()
 
         assertEquals(Screen.Address, navigator.top)
         assertEquals(url, navigator.consumeAddressPrefill())

@@ -1,7 +1,18 @@
 package com.crowleysimon.browser.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.crowleysimon.browser.testing.robots.legacycomponents.ConfirmDialogRobot
+import com.crowleysimon.browser.ui.LocalAppController
+import com.crowleysimon.browser.ui.nav.AppController
+import com.crowleysimon.browser.ui.nav.Navigator
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,28 +53,39 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ConfirmDialogTest {
     @get:Rule
-    val dialog = ConfirmDialogRobot()
+    val composeRule = createComposeRule()
 
     private var confirmed = 0
     private var dismissed = 0
 
     private fun show() {
-        dialog.show(
-            onConfirm = { confirmed++ },
-            onDismiss = { dismissed++ },
-        )
+        val controller = AppController(Navigator())
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                ConfirmDialog(
+                    title = "Delete this bookmark?",
+                    message = "https://saved.example/",
+                    confirmLabel = "Delete",
+                    onConfirm = { confirmed++ },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
     fun rendersItsTextAndWiresBothButtonsToTheirCallbacks() {
         show()
-        dialog.assertTextAndButtonsDisplayed()
+        composeRule.onNodeWithText("Delete this bookmark?").assertIsDisplayed()
+        composeRule.onNodeWithText("https://saved.example/").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
 
-        dialog.clickConfirm()
+        composeRule.onNodeWithText("Delete").performClick()
         assertEquals("the confirm button runs onConfirm", 1, confirmed)
         assertEquals("and not onDismiss", 0, dismissed)
 
-        dialog.clickCancel()
+        composeRule.onNodeWithText("Cancel").performClick()
         assertEquals("the dismiss button runs onDismiss", 1, dismissed)
         assertEquals("and did not run onConfirm again", 1, confirmed)
     }
@@ -77,13 +99,13 @@ class ConfirmDialogTest {
         // then focuses the confirm button instead. (Merely dropping the
         // `focusRequester` does not change that — M3 already focuses the
         // dismiss button by default.)
-        dialog.assertCancelFocused()
+        composeRule.onNodeWithText("Cancel").assertIsFocused()
 
         // Right moves focus to the confirm button; OK then runs onConfirm.
-        dialog.pressRightOnCancel()
-        dialog.assertConfirmFocused()
+        composeRule.onNodeWithText("Cancel").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithText("Delete").assertIsFocused()
 
-        dialog.pressCenterOnConfirm()
+        composeRule.onNodeWithText("Delete").performKeyInput { pressKey(Key.DirectionCenter) }
         assertEquals("OK on the focused confirm button runs onConfirm", 1, confirmed)
         assertEquals("and does not dismiss", 0, dismissed)
     }
@@ -96,13 +118,13 @@ class ConfirmDialogTest {
     @Test
     fun callDoesNotConfirmOrDismissTheDialog() {
         show()
-        dialog.assertCancelFocused()
+        composeRule.onNodeWithText("Cancel").assertIsFocused()
 
-        dialog.pressCallOnCancel()
-        dialog.waitForIdle()
+        composeRule.onNodeWithText("Cancel").performKeyInput { pressKey(Key.Call) }
+        composeRule.waitForIdle()
 
         assertEquals("Call must not confirm the dialog", 0, confirmed)
         assertEquals("nor dismiss it", 0, dismissed)
-        dialog.assertTitleDisplayed()
+        composeRule.onNodeWithText("Delete this bookmark?").assertIsDisplayed()
     }
 }

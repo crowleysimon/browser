@@ -1,8 +1,13 @@
 package com.crowleysimon.browser.ui.screens.tabs
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.crowleysimon.browser.testing.robots.legacycomponents.TabsScreenRobot
+import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.nav.AppController
+import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.tabs.TabManager
@@ -16,7 +21,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class TabsScreenSelectedSeedTest {
     @get:Rule
-    val tabs = TabsScreenRobot()
+    val compose = createComposeRule()
 
     @Test
     fun seedsSelectedToActiveTabOnFirstEntry() {
@@ -29,19 +34,24 @@ class TabsScreenSelectedSeedTest {
         // Render while tabs are still empty so `selected` cannot be seeded from
         // an already-loaded state; the rows then load and the entry must seed
         // `selected` to the active tab.
-        tabs.show(viewModel, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                TabsScreen(viewModel = viewModel)
+            }
+        }
+        compose.waitForIdle()
 
         tabManager.openTab("https://one.example/")
         tabManager.updateActiveTab(title = "First Page")
         tabManager.openTab("https://two.example/")
         tabManager.updateActiveTab(title = "Second Page")
-        tabs.waitForIdle()
+        compose.waitForIdle()
 
-        tabs.assertSecondPageSelected()
+        compose.onNodeWithText("2 Second Page").assertIsSelected()
 
         // Pound must close the active (second) tab, not row 0.
-        tabs.closeActiveTab(controller)
-        tabs.waitForIdle()
+        compose.runOnUiThread { controller.handleKey(HardwareKey.Pound) }
+        compose.waitForIdle()
 
         assertEquals(1, tabManager.state.value.count)
         assertEquals("tab-1", tabManager.state.value.tabs.single().id)

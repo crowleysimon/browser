@@ -1,14 +1,18 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.robots.flow.settingsflow.SettingsFlowRobot
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,23 +31,11 @@ import org.robolectric.annotation.Config
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class SettingsFlowTest : FlowTestBase() {
 
-    private val settingsFlow = SettingsFlowRobot(browser)
-
     @Inject
     lateinit var settings: com.crowleysimon.browser.settings.SettingsStore
 
     /** Home → More → Settings, the production route. */
-    private fun openSettings() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
@@ -59,15 +51,24 @@ class SettingsFlowTest : FlowTestBase() {
         openSettings()
 
         // The rows exist and carry their real values, not placeholders.
-        browser.assertTextDisplayed("1 ${str(R.string.settings_search_engine)}: DuckDuckGo")
-        browser.assertTextDisplayed("2 ${str(R.string.settings_text_zoom)}: 100%")
-        browser.assertTextDisplayed("3 ${str(R.string.settings_page_zoom)}: 100%")
-        browser.assertTextDisplayed("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
-        browser.assertTextDisplayed("5 ${str(R.string.settings_update_blocklist)}")
-        browser.assertTextDisplayed("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
-        browser.assertTextDisplayed("7 ${str(R.string.settings_hint_bar)}: Default")
-        browser.assertTextDisplayed("8 ${str(R.string.settings_clear_history)}")
-        browser.assertTextDisplayed("9 ${str(R.string.settings_licences)}")
+        composeRule.onNodeWithText("1 ${str(R.string.settings_search_engine)}: DuckDuckGo")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 100%")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 100%")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_on)}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("5 ${str(R.string.settings_update_blocklist)}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_off)}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("7 ${str(R.string.settings_hint_bar)}: Default")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("8 ${str(R.string.settings_clear_history)}")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("9 ${str(R.string.settings_licences)}")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -79,9 +80,12 @@ class SettingsFlowTest : FlowTestBase() {
         }
         openSettings()
 
-        browser.assertTextDisplayed("2 ${str(R.string.settings_text_zoom)}: 175%")
-        browser.assertTextDisplayed("3 ${str(R.string.settings_page_zoom)}: 145%")
-        browser.assertTextDisplayed("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
+        composeRule.onNodeWithText("2 ${str(R.string.settings_text_zoom)}: 175%")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("3 ${str(R.string.settings_page_zoom)}: 145%")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
+            .assertIsDisplayed()
     }
 
     // ------------------------------------------------------------- adjusting
@@ -92,7 +96,10 @@ class SettingsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         // DuckDuckGo → Startpage, on screen and in the store.
-        settingsFlow.awaitText("1 ${str(R.string.settings_search_engine)}: Startpage")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 ${str(R.string.settings_search_engine)}: Startpage"),
+            5_000,
+        )
         org.junit.Assert.assertEquals("STARTPAGE", storeEngine().name)
     }
 
@@ -100,11 +107,15 @@ class SettingsFlowTest : FlowTestBase() {
     fun leftCyclesTheSearchEngineBackwards() {
         runBlocking { settings.setSearchEngine(com.crowleysimon.browser.web.SearchEngine.GOOGLE) }
         openSettings()
-        browser.assertTextDisplayed("1 ${str(R.string.settings_search_engine)}: Google")
+        composeRule.onNodeWithText("1 ${str(R.string.settings_search_engine)}: Google")
+            .assertIsDisplayed()
 
         key(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        settingsFlow.awaitText("1 ${str(R.string.settings_search_engine)}: Startpage")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 ${str(R.string.settings_search_engine)}: Startpage"),
+            5_000,
+        )
         org.junit.Assert.assertEquals("STARTPAGE", storeEngine().name)
     }
 
@@ -115,7 +126,10 @@ class SettingsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        settingsFlow.awaitText("2 ${str(R.string.settings_text_zoom)}: 110%")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("2 ${str(R.string.settings_text_zoom)}: 110%"),
+            5_000,
+        )
         org.junit.Assert.assertEquals(110, storeZoom())
     }
 
@@ -125,7 +139,10 @@ class SettingsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        settingsFlow.awaitText("2 ${str(R.string.settings_text_zoom)}: 90%")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("2 ${str(R.string.settings_text_zoom)}: 90%"),
+            5_000,
+        )
         org.junit.Assert.assertEquals(90, storeZoom())
     }
 
@@ -137,7 +154,10 @@ class SettingsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        settingsFlow.awaitText("3 ${str(R.string.settings_page_zoom)}: 105%")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("3 ${str(R.string.settings_page_zoom)}: 105%"),
+            5_000,
+        )
         org.junit.Assert.assertEquals(105, storePageZoom())
         org.junit.Assert.assertEquals(100, storeZoom())
     }
@@ -152,7 +172,10 @@ class SettingsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        settingsFlow.awaitText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("4 ${str(R.string.settings_blocklist)}: ${str(R.string.settings_off)}"),
+            5_000,
+        )
         org.junit.Assert.assertFalse(storeBlocklist())
     }
 
@@ -167,7 +190,10 @@ class SettingsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        settingsFlow.awaitText("7 ${str(R.string.settings_hint_bar)}: Compact")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("7 ${str(R.string.settings_hint_bar)}: Compact"),
+            5_000,
+        )
         org.junit.Assert.assertEquals(
             com.crowleysimon.browser.settings.HintBarStyle.COMPACT,
             storeHints(),
@@ -182,7 +208,10 @@ class SettingsFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        settingsFlow.awaitText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("6 ${str(R.string.settings_night_mode)}: ${str(R.string.settings_on)}"),
+            5_000,
+        )
         org.junit.Assert.assertTrue(storeNight())
     }
 
@@ -196,13 +225,11 @@ class SettingsFlowTest : FlowTestBase() {
         repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.clear_history_confirm_title))
+        confirmDialog.awaitClearHistory()
         // Nothing is deleted until the dialog is confirmed.
         org.junit.Assert.assertEquals(2, runBlocking { database.historyDao().count() })
 
-        dialog.clickButton(str(R.string.confirm_cancel))
-
-        awaitGone(str(R.string.clear_history_confirm_title))
+        confirmDialog.cancelClearHistory()
         // Dismissed: the rows are still there.
         org.junit.Assert.assertEquals(2, runBlocking { database.historyDao().count() })
     }
@@ -215,13 +242,15 @@ class SettingsFlowTest : FlowTestBase() {
         repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.clear_history_confirm_title))
+        confirmDialog.awaitClearHistory()
         // Material's AlertDialog puts its buttons in a separate window, so they
         // are addressed by tapping rather than by key. See ConfirmDialogFlowTest.
-        dialog.clickButton(str(R.string.clear_history_confirm_button))
+        confirmDialog.confirmClearHistory()
 
         org.junit.Assert.assertEquals(0, runBlocking { database.historyDao().count() })
-        settingsFlow.awaitNoTextContaining("Alpha")
+        composeRule.waitUntil(
+            5_000,
+        ) { composeRule.onAllNodesWithText("Alpha", substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
     // ------------------------------------------------------------ licences
@@ -235,9 +264,9 @@ class SettingsFlowTest : FlowTestBase() {
 
         awaitText(str(R.string.licences_title))
         assertTop(Screen.Licences)
-        browser.assertTextDisplayed("OkHttp")
-        browser.assertTextDisplayed("Dagger/Hilt")
-        browser.assertTextDisplayed("Sentry Android SDK")
+        composeRule.onNodeWithText("OkHttp").assertIsDisplayed()
+        composeRule.onNodeWithText("Dagger/Hilt").assertIsDisplayed()
+        composeRule.onNodeWithText("Sentry Android SDK").assertIsDisplayed()
     }
 
     @Test
@@ -253,10 +282,13 @@ class SettingsFlowTest : FlowTestBase() {
         val entries = com.crowleysimon.browser.data.Licenses.entries
         entries.forEachIndexed { index, entry ->
             if (index > 0) key(KeyEvent.KEYCODE_DPAD_DOWN)
-            browser.assertTextDisplayed(entry.name)
-            settingsFlow.assertLicenceRendered(entry.name, entry.licence)
+            composeRule.onNodeWithText(entry.name).assertIsDisplayed()
+            assertTrue(
+                "the licence for ${entry.name} must be rendered",
+                composeRule.onAllNodesWithText(entry.licence).fetchSemanticsNodes().isNotEmpty(),
+            )
         }
-        browser.assertTextDisplayed(entries.last().name)
+        composeRule.onNodeWithText(entries.last().name).assertIsDisplayed()
     }
 
     @Test

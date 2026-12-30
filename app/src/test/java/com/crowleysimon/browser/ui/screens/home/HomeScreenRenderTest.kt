@@ -1,11 +1,21 @@
 package com.crowleysimon.browser.ui.screens.home
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.crowleysimon.browser.FakeBookmarkSource
 import com.crowleysimon.browser.FakeHistorySource
+import com.crowleysimon.browser.R
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.HistoryEntity
-import com.crowleysimon.browser.testing.robots.legacycomponents.HomeScreenRobot
+import com.crowleysimon.browser.testing.assertHintBarPinned
+import com.crowleysimon.browser.testing.str
+import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.nav.AppController
 import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.HomeFilter
@@ -36,7 +46,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class HomeScreenRenderTest {
     @get:Rule
-    val home = HomeScreenRobot()
+    val compose = createComposeRule()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val history = FakeHistorySource()
@@ -57,7 +67,12 @@ class HomeScreenRenderTest {
 
     private fun show() {
         val viewModel = HomeViewModel(history, bookmarks, navigator)
-        home.show(viewModel, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                HomeScreen(viewModel = viewModel)
+            }
+        }
+        compose.waitForIdle()
     }
 
     @Test
@@ -70,7 +85,23 @@ class HomeScreenRenderTest {
 
         // Header: app name plus the subtitle for the current filter. The
         // header prefixes the subtitle with spaces, so match it as a substring.
-        home.assertRecentsContent()
+        compose.onNodeWithText(str(R.string.app_name)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_subtitle_recents), substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_address)).assertIsDisplayed()
+        // Recents is the default filter; both peer chips are visible and the
+        // active one carries the selected mark.
+        compose.onNodeWithText(str(R.string.home_filter_recents))
+            .assertIsDisplayed()
+            .assertIsSelected()
+        compose.onNodeWithText(str(R.string.home_filter_bookmarks))
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+        // Numbered rows: the digit shortcut label a user relies on.
+        compose.onNodeWithText("1 Alpha").assertIsDisplayed()
+        compose.onNodeWithText("2 Beta").assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
+        compose.assertHintBarPinned(str(R.string.hint_more))
     }
 
     @Test
@@ -78,7 +109,8 @@ class HomeScreenRenderTest {
         show()
 
         // An empty database must explain itself, not render a blank list.
-        home.assertRecentsEmptyState()
+        compose.onNodeWithText(str(R.string.home_empty_recents)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_empty_recents_hint)).assertIsDisplayed()
     }
 
     @Test
@@ -88,8 +120,8 @@ class HomeScreenRenderTest {
         )
         show()
 
-        home.clickMoreHint()
-        home.waitForIdle()
+        compose.onNodeWithText(str(R.string.hint_more)).performClick()
+        compose.waitForIdle()
 
         // The More menu is filter- and row-contextual: it must carry the
         // recents filter and the selected row's URL, or the delete action it
@@ -117,8 +149,8 @@ class HomeScreenRenderTest {
         navigator.push(Screen.Home)
         show()
 
-        home.clickAddressRow()
-        home.waitForIdle()
+        compose.onNodeWithText(str(R.string.home_address)).performClick()
+        compose.waitForIdle()
 
         assertEquals(Screen.Address, navigator.top)
     }
@@ -130,12 +162,15 @@ class HomeScreenRenderTest {
         )
         show()
 
-        home.clickBookmarksFilter()
-        home.waitForIdle()
+        compose.onNodeWithText(str(R.string.home_filter_bookmarks)).performClick()
+        compose.waitForIdle()
 
         // Selecting a peer chip must swap the selection, the header subtitle
         // and the rows together — a highlight without a filter change would
         // still show recents.
-        home.assertBookmarksContent()
+        compose.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
+        compose.onNodeWithText(str(R.string.home_subtitle_bookmarks), substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("1 Wiki").assertIsDisplayed()
     }
 }

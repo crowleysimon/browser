@@ -1,8 +1,16 @@
 package com.crowleysimon.browser.ui.screens.tabs
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.crowleysimon.browser.testing.robots.legacycomponents.TabsScreenRobot
+import com.crowleysimon.browser.R
+import com.crowleysimon.browser.testing.str
+import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.nav.AppController
+import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.tabs.TabManager
@@ -17,7 +25,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class TabsScreenRenderTest {
     @get:Rule
-    val tabs = TabsScreenRobot()
+    val compose = createComposeRule()
 
     @Test
     fun emptyState_showsEmptyCopyAndNewTabHint() {
@@ -27,9 +35,16 @@ class TabsScreenRenderTest {
         val viewModel = TabsViewModel(tabManager, navigator)
         navigator.push(Screen.Tabs)
 
-        tabs.show(viewModel, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                TabsScreen(viewModel = viewModel)
+            }
+        }
+        compose.waitForIdle()
 
-        tabs.assertEmptyState()
+        compose.onNodeWithText(str(R.string.tabs_empty)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.hint_new_tab)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.hint_close_tab)).assertDoesNotExist()
     }
 
     @Test
@@ -47,20 +62,29 @@ class TabsScreenRenderTest {
         navigator.push(Screen.Browse(first.url))
         navigator.push(Screen.Tabs)
 
-        tabs.show(viewModel, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                TabsScreen(viewModel = viewModel)
+            }
+        }
+        compose.waitForIdle()
 
-        tabs.assertOpenTabsAndCurrentBadge()
+        compose.onNodeWithText("1 First Page").assertIsDisplayed()
+        compose.onNodeWithText("2 Second Page").assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.tabs_current_badge)).assertIsDisplayed()
 
         // Pound closes the focused tab (tab 1) and activates tab 2.
-        tabs.closeFocusedTab(controller)
-        tabs.waitForIdle()
+        compose.runOnUiThread {
+            assertTrue(controller.handleKey(HardwareKey.Pound))
+        }
+        compose.waitForIdle()
 
         assertEquals(1, tabManager.state.value.count)
-        tabs.assertOnlySecondPageRemains()
+        compose.onNodeWithText("1 Second Page").assertIsDisplayed()
 
         // Tapping the remaining tab switches Browse to it.
-        tabs.clickSecondPage()
-        tabs.waitForIdle()
+        compose.onNodeWithText("1 Second Page").performClick()
+        compose.waitForIdle()
 
         assertEquals(Screen.Browse("https://two.example/"), navigator.top)
     }
@@ -73,10 +97,17 @@ class TabsScreenRenderTest {
         val viewModel = TabsViewModel(tabManager, navigator)
         navigator.push(Screen.Tabs)
 
-        tabs.show(viewModel, controller)
+        compose.setContent {
+            CompositionLocalProvider(LocalAppController provides controller) {
+                TabsScreen(viewModel = viewModel)
+            }
+        }
+        compose.waitForIdle()
 
-        tabs.openAddressInNewTabMode(controller)
-        tabs.waitForIdle()
+        compose.runOnUiThread {
+            assertTrue(controller.handleKey(HardwareKey.Star))
+        }
+        compose.waitForIdle()
 
         assertEquals(Screen.Address, navigator.top)
         assertTrue(navigator.consumeAddressNewTab())

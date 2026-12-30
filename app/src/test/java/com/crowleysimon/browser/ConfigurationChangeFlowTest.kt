@@ -4,7 +4,12 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Looper
 import android.view.KeyEvent
-import com.crowleysimon.browser.testing.robots.flow.ActivityRecreationRobot
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.data.BrowserDatabase
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.stableIdFor
@@ -50,7 +55,7 @@ class ConfigurationChangeFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = ActivityRecreationRobot()
+    val composeRule = createEmptyComposeRule()
 
     @Inject
     lateinit var database: BrowserDatabase
@@ -79,8 +84,8 @@ class ConfigurationChangeFlowTest {
     fun aUiModeChangeKeepsTheAddressFieldFocused() {
         awaitHome()
         key(KeyEvent.KEYCODE_CALL)
-        robot.awaitText(str(R.string.address_hint))
-        robot.assertFieldFocused()
+        composeRule.waitUntilExactlyOneExists(hasText(str(R.string.address_hint)), 5_000)
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
 
         switchToNightMode()
 
@@ -89,7 +94,7 @@ class ConfigurationChangeFlowTest {
             activity,
             controller.get(),
         )
-        robot.assertFieldFocused()
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
     }
 
     @Test
@@ -97,12 +102,12 @@ class ConfigurationChangeFlowTest {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         awaitHome()
-        robot.awaitText("1 Bravo")
+        composeRule.waitUntilExactlyOneExists(hasText("1 Bravo"), 5_000)
         // Address row -> filter -> list, then Down selects the second row.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        robot.assertSelectedText("2 Alpha")
+        composeRule.onNodeWithText("2 Alpha").assertIsSelected()
 
         switchToNightMode()
 
@@ -113,7 +118,7 @@ class ConfigurationChangeFlowTest {
         )
         // A list row reports `selected` only while the list itself owns focus,
         // so this is the focus region the probe shows being lost.
-        robot.assertSelectedText("2 Alpha")
+        composeRule.onNodeWithText("2 Alpha").assertIsSelected()
         // And OK still acts on that row rather than falling back to the
         // address row Home focuses on entry.
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -121,14 +126,14 @@ class ConfigurationChangeFlowTest {
     }
 
     private fun awaitHome() {
-        robot.awaitText(str(R.string.app_name))
+        composeRule.waitUntilExactlyOneExists(hasText(str(R.string.app_name)), 5_000)
     }
 
     private fun str(id: Int): String = activity.getString(id)
 
     private fun key(keyCode: Int) {
-        robot.runOnUiThread { activity.dispatchKey(keyCode) }
-        robot.waitForIdle()
+        composeRule.runOnUiThread { activity.dispatchKey(keyCode) }
+        composeRule.waitForIdle()
     }
 
     private fun history(url: String, title: String, visitedAt: Long) = runBlocking {
@@ -151,6 +156,6 @@ class ConfigurationChangeFlowTest {
             // is whether the manifest handles that change in place.
             ActivityInfo.CONFIG_UI_MODE,
         )
-        robot.waitForIdle()
+        composeRule.waitForIdle()
     }
 }

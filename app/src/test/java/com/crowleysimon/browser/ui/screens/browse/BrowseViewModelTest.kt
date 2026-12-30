@@ -3,6 +3,7 @@ package com.crowleysimon.browser.ui.screens.browse
 import android.content.Context
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,7 +18,6 @@ import com.crowleysimon.browser.block.BlocklistState
 import com.crowleysimon.browser.reader.ReaderDocument
 import com.crowleysimon.browser.ui.tabs.TabManager
 import com.crowleysimon.browser.settings.SettingsStore
-import com.crowleysimon.browser.testing.robots.LegacyScreenTestHarness
 import com.crowleysimon.browser.web.BrowserWebChromeClient
 import com.crowleysimon.browser.web.BrowserWebViewClient
 import androidx.datastore.core.DataStore
@@ -78,7 +78,7 @@ class RecordingBookmarkSource : BookmarkSource {
 @Config(sdk = [34])
 class BrowseViewModelTest {
     @get:Rule
-    val compose = LegacyScreenTestHarness()
+    val compose = createComposeRule()
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val history = RecordingHistorySource()
