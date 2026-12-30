@@ -20,6 +20,19 @@ class BrowserWebViewClient(
     private val events: ClientEvents,
 ) : WebViewClient() {
 
+    /**
+     * The committed or requested main-frame URL, mirrored from main-thread WebView
+     * callbacks. [shouldInterceptRequest] runs on a Chromium worker thread, where
+     * reading [WebView.getUrl] throws because all WebView methods are main-thread only.
+     */
+    @Volatile
+    private var currentPageUrl: String = ""
+
+    /** Records a programmatic main-frame load before WebView delivers its callbacks. */
+    internal fun onPageLoadRequested(url: String) {
+        currentPageUrl = url
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val url = request?.url?.toString() ?: return false
         if (UrlRules.isExternalFeedScheme(url)) {
@@ -33,12 +46,16 @@ class BrowserWebViewClient(
             events.onHttpRefused(url)
             return true
         }
+        if (request.isForMainFrame) currentPageUrl = url
         return false
     }
 
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-        val pageUrl = view?.url.orEmpty()
+        val pageUrl = currentPageUrl
         val resourceUrl = request?.url?.toString().orEmpty()
+        // A main-frame request supersedes the previously committed document and may
+        // arrive before its onPageStarted; stop treating its subresources as Reader's.
+        if (request?.isForMainFrame == true) currentPageUrl = resourceUrl
         // Reader has no scripts, forms or subresources, but enforce that independently
         // of CSP: only the synthetic document itself may be loaded from its origin.
         if (ReaderDocument.isReaderDocumentUrl(pageUrl) &&
@@ -123,6 +140,7 @@ class BrowserWebViewClient(
         favicon: android.graphics.Bitmap?,
     ) {
         if (url == null) return
+        currentPageUrl = url
         // Reader is an app-generated document, not a navigation to its private origin.
         // Keep JavaScript disabled on every lifecycle callback for that exact origin.
         if (ReaderDocument.isReaderDocumentUrl(url)) {
@@ -135,6 +153,7 @@ class BrowserWebViewClient(
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
+        if (url != null) currentPageUrl = url
         if (url != null && ReaderDocument.isReaderDocumentUrl(url)) {
             view?.settings?.javaScriptEnabled = false
         }

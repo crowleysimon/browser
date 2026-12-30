@@ -21,6 +21,31 @@ internal class BrowseWebView(context: Context) : WebView(context) {
     private var cachedDelegate: AccessibilityNodeProvider? = null
     private var cachedProvider: FilteringProvider? = null
 
+    override fun loadUrl(url: String) {
+        notifyRequestedUrl(url)
+        super.loadUrl(url)
+    }
+
+    override fun loadUrl(url: String, additionalHttpHeaders: Map<String, String>) {
+        notifyRequestedUrl(url)
+        super.loadUrl(url, additionalHttpHeaders)
+    }
+
+    override fun loadDataWithBaseURL(
+        baseUrl: String?,
+        data: String,
+        mimeType: String?,
+        encoding: String?,
+        historyUrl: String?,
+    ) {
+        if (baseUrl != null) notifyRequestedUrl(baseUrl)
+        super.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl)
+    }
+
+    private fun notifyRequestedUrl(url: String) {
+        (webViewClient as? BrowserWebViewClient)?.onPageLoadRequested(url)
+    }
+
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? {
         val delegate = super.getAccessibilityNodeProvider() ?: return null
         if (delegate !== cachedDelegate) {
