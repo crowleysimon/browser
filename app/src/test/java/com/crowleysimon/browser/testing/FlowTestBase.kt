@@ -6,18 +6,25 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.crowleysimon.browser.MainActivity
 import com.crowleysimon.browser.data.BookmarkEntity
 import com.crowleysimon.browser.data.BrowserDatabase
 import com.crowleysimon.browser.data.HistoryEntity
 import com.crowleysimon.browser.data.stableIdFor
+import com.crowleysimon.browser.testing.robots.AddressRobot
+import com.crowleysimon.browser.testing.robots.BrowseRobot
+import com.crowleysimon.browser.testing.robots.ConfirmDialogRobot
+import com.crowleysimon.browser.testing.robots.HomeRobot
+import com.crowleysimon.browser.testing.robots.ListsRobot
+import com.crowleysimon.browser.testing.robots.SettingsRobot
+import com.crowleysimon.browser.testing.robots.TabsRobot
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidRule
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 
@@ -41,6 +48,14 @@ abstract class FlowTestBase {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    val home by lazy { HomeRobot(this) }
+    val address by lazy { AddressRobot(this) }
+    val browse by lazy { BrowseRobot(this) }
+    val tabs by lazy { TabsRobot(this) }
+    val lists by lazy { ListsRobot(this) }
+    val settingsScreen by lazy { SettingsRobot(this) }
+    val confirmDialog by lazy { ConfirmDialogRobot(this) }
 
     @Inject
     lateinit var database: BrowserDatabase
@@ -139,6 +154,40 @@ abstract class FlowTestBase {
         }
         composeRule.runOnUiThread { composeRule.activity.dispatchKeyUp(keyCode, repeats) }
         composeRule.waitForIdle()
+    }
+
+    /** Dispatches Back through the activity's `onBackPressedDispatcher`. */
+    fun pressBack() {
+        composeRule.activityRule.scenario.onActivity {
+            it.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * Polls [predicate] on the test thread while pumping the main looper.
+     * Needed for async Room/DataStore writes whose `runBlocking` read would
+     * deadlock if evaluated on the UI thread via `composeRule.waitUntil`.
+     */
+    fun awaitCondition(what: String, timeoutMillis: Long = 5_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            if (predicate()) return
+            Thread.sleep(20)
+        }
+        fail("timed out waiting for: $what")
+    }
+
+    /** Polls [read] on the test thread until it returns [expected]. */
+    fun <T> awaitPersisted(read: () -> T, expected: T, timeoutMillis: Long = 5_000) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            if (read() == expected) return
+            Thread.sleep(20)
+        }
+        assertEquals("the write never reached the real store", expected, read())
     }
 
     /**

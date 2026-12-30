@@ -50,53 +50,16 @@ class SettingsEffectFlowTest : FlowTestBase() {
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
     private fun nightIsOn() = runBlocking { settings.nightMode.first() }
 
-    /**
-     * Home → More → Settings.
-     *
-     * The digit shortcut rather than Down-twice-OK: the More menu deliberately
-     * remembers its selection between visits (`HomeNavigationFlowTest` pins
-     * that), so "Down Down OK" only reaches Settings on a menu that has never
-     * been opened, and these tests go there more than once.
-     */
-    private fun openSettings() {
-        key(KeyEvent.KEYCODE_STAR)
-        awaitMore()
-        key(KeyEvent.KEYCODE_3)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
-    /**
-     * Settings is two levels down (Home → More → Settings), so unwinding to
-     * Home is two Backs. One would stop on the More menu.
-     */
-    private fun backToHome() {
-        key(KeyEvent.KEYCODE_BACK)
-        key(KeyEvent.KEYCODE_BACK)
-        awaitText(str(R.string.app_name))
-    }
+    private fun backToHome() = settingsScreen.backToHome()
 
-    /** Moves the settings selection down [times] rows, from the engine row. */
-    private fun downTo(row: Int) {
-        repeat(row) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-    }
+    private fun downTo(row: Int) = settingsScreen.downToRow(row)
 
     private fun bookmarkCount() =
         runBlocking { database.bookmarkDao().observeAll().first().size }
 
-    /**
-     * Waits for the More menu to be on screen.
-     *
-     * Not `awaitText(more_title)`: the More menu's title is "More" and so is
-     * the label of Home's `*` hint, so that wait is already satisfied while
-     * still on Home. Asserting after it would be asserting against a screen
-     * that has not composed. The numbered first row is unique to the menu.
-     */
-    private fun awaitMore() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 ${str(R.string.more_open_bookmarks)}"),
-            5_000,
-        )
-    }
+    private fun awaitMore() = home.awaitMore()
 
     // -------------------------------------------------------- the hint bar
 
@@ -384,16 +347,15 @@ class SettingsEffectFlowTest : FlowTestBase() {
         // Row 4 on the bookmarks filter.
         downTo(3)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.delete_confirm_title))
+        confirmDialog.awaitDeleteBookmark()
         assertEquals("nothing is deleted until the dialog is confirmed", 2, bookmarkCount())
 
-        composeRule.onNodeWithText(str(R.string.delete_confirm_button)).performClick()
-
-        awaitGone(str(R.string.delete_confirm_title))
+        confirmDialog.confirmDeleteBookmark()
         // The More menu pops itself back to Home after the delete, so the user
         // lands where they started rather than on a menu about a row that is
         // gone.
-        awaitText(str(R.string.app_name))
+        home.awaitShown()
+        awaitText("1 Alpha")
         assertEquals(1, bookmarkCount())
         composeRule.onNodeWithText("1 Alpha").assertIsDisplayed()
         composeRule.onNodeWithText("Bravo").assertDoesNotExist()
@@ -401,22 +363,21 @@ class SettingsEffectFlowTest : FlowTestBase() {
 
     @Test
     fun cancellingTheMoreMenuDeleteKeepsTheBookmarkAndTheMenu() {
-        awaitText(str(R.string.app_name))
+        home.awaitShown()
         bookmark("https://one.example/", "Alpha", 1_000L)
-        awaitText(str(R.string.app_name))
+        home.awaitShown()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("1 Alpha")
         composeRule.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
         awaitMore()
         downTo(3)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.delete_confirm_title))
+        confirmDialog.awaitDeleteBookmark()
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
-
-        awaitGone(str(R.string.delete_confirm_title))
+        confirmDialog.cancelDeleteBookmark()
         assertEquals("cancelling must not delete the bookmark", 1, bookmarkCount())
         // The menu is still underneath, not popped anywhere.
         assertTop(Screen.More(HomeFilter.BOOKMARKS, "https://one.example/"))

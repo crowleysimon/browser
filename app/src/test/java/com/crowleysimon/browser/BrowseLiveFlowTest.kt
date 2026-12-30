@@ -3,15 +3,11 @@ package com.crowleysimon.browser
 import android.graphics.Color
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
 import com.crowleysimon.browser.net.HttpDefaults
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.ui.screens.browse.BrowseViewModel
 import com.crowleysimon.browser.web.PageCss
@@ -50,77 +46,29 @@ class BrowseLiveFlowTest : FlowTestBase() {
     private val page = "https://one.example/"
 
     /** Home → Recents list → row 1, the production route onto a page. */
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitText(str(R.string.app_name))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
 
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
     private fun storeNight() = runBlocking { settings.nightMode.first() }
 
-    /**
-     * Waits for the live WebView's last `evaluateJavascript` payload to settle
-     * on [expected]. The injection runs in a `LaunchedEffect` after the store
-     * emits, so polling from the test thread (pumping the looper between
-     * reads) is the deterministic version of "the effect has run".
-     */
-    private fun awaitEvaluatedJs(webView: WebView, expected: String) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (shadowOf(webView).lastEvaluatedJavascript == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals(
-            "the WebView was never asked to evaluate the expected script",
-            expected,
-            shadowOf(webView).lastEvaluatedJavascript,
-        )
-    }
-
-    /** See `BrowseFlowTest.awaitPersisted` — same test-thread polling shape. */
-    private fun <T> awaitPersisted(read: () -> T, expected: T) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (read() == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals("the write never reached the real store", expected, read())
-    }
-
     @Test
     fun aSecondAddressNavigationLoadsTheNewUrlInTheOpenWebView() {
-        val webView = openPage()
+        openPage()
 
         // Call over the open page, type a different URL, Go — exactly the
         // device sequence that left the old page on screen (2026-10-03).
         key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.hint_go))
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("https://two.example/")
+        address.replace("https://two.example/")
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
         assertTop(Screen.Browse("https://two.example/"))
         // Pushing Address disposes the Browse composition, so Go recreates it:
         // retry while the new WebView attaches before reading it.
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            val current = runCatching { composeRule.activity.liveWebView() }.getOrNull()
-            if (current != null && shadowOf(current).lastLoadedUrl == "https://two.example/") return
-            Thread.sleep(20)
-        }
-        val current = composeRule.activity.liveWebView()
-        assertEquals(
-            "the live WebView must load the URL the address bar produced",
+        browse.awaitLastLoadedUrl(
             "https://two.example/",
-            shadowOf(current).lastLoadedUrl,
+            message = "the live WebView must load the URL the address bar produced",
         )
     }
 
@@ -131,18 +79,18 @@ class BrowseLiveFlowTest : FlowTestBase() {
         val webView = openPage()
         // At entry with night off the screen has already applied the removal
         // payload: `injectJs("")` is how the style element is deleted.
-        awaitEvaluatedJs(webView, PageCss.injectJs(""))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(""))
 
         key(KeyEvent.KEYCODE_POUND)
 
         // The page's colours come from this call, so its payload is the whole
         // visible half of night mode on a normal page.
-        awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
         assertTrue("and the toggle persisted", storeNight())
 
         key(KeyEvent.KEYCODE_POUND)
 
-        awaitEvaluatedJs(webView, PageCss.injectJs(""))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(""))
         assertEquals(false, storeNight())
     }
 
@@ -152,11 +100,11 @@ class BrowseLiveFlowTest : FlowTestBase() {
         composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
 
         key(KeyEvent.KEYCODE_POUND)
-        awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
         composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == 0xFF101418.toInt() }
 
         key(KeyEvent.KEYCODE_POUND)
-        awaitEvaluatedJs(webView, PageCss.injectJs(""))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(""))
         composeRule.waitUntil(5_000) { shadowOf(webView).backgroundColor == Color.WHITE }
     }
 
@@ -164,7 +112,7 @@ class BrowseLiveFlowTest : FlowTestBase() {
     fun theNightStylesheetIsReappliedAsThePageAdvances() {
         val webView = openPage()
         key(KeyEvent.KEYCODE_POUND)
-        awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
 
         // `*` asks the WebView to run Readability, which replaces the last
         // evaluated script. This is production traffic, not a test hook.
@@ -177,14 +125,9 @@ class BrowseLiveFlowTest : FlowTestBase() {
 
         // The next page load reports progress; the night style must be
         // re-applied because a fresh document dropped the style element.
-        pageEvent(webView) { it.webChromeClient?.onProgressChanged(it, 44) }
+        browse.pageEvent(webView) { it.webChromeClient?.onProgressChanged(it, 44) }
 
-        awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
-    }
-
-    private fun pageEvent(webView: WebView, block: (WebView) -> Unit) {
-        composeRule.runOnUiThread { block(webView) }
-        composeRule.waitForIdle()
+        browse.awaitEvaluatedJs(webView, PageCss.injectJs(PageCss.nightOverrideCss()))
     }
 
     // ------------------------------------------------------------ zoom floor

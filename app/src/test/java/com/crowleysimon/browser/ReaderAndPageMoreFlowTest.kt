@@ -8,8 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.reader.ReaderEngine
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.TestRequest
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -19,10 +17,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,50 +46,9 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         .put("textContent", "x".repeat(ReaderEngine.MIN_TEXT_LENGTH + 40))
         .toString()
 
-    private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity {
-            it.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitForIdle()
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Essay")
 
-    private fun openPage(): WebView {
-        history(page, "Essay", 1_000L)
-        awaitText("1 Essay")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
-
-    private fun enterReader(webView: WebView) {
-        key(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
-        val shadow = shadowOf(webView)
-        assertTrue(
-            "* must evaluate Readability extraction",
-            shadow.lastEvaluatedJavascript.contains("Readability"),
-        )
-        val callback = shadow.lastEvaluatedJavascriptCallback
-        assertNotNull(callback)
-        composeRule.runOnUiThread { callback!!.onReceiveValue(JSONObject.quote(articleJson)) }
-        awaitCondition("reader template load") {
-            shadowOf(webView).lastLoadDataWithBaseURL != null
-        }
-    }
-
-    private fun awaitCondition(what: String, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            if (predicate()) return
-            Thread.sleep(20)
-        }
-        fail("timed out waiting for: $what")
-    }
+    private fun enterReader(webView: WebView) = browse.enterReader(articleJson, webView)
 
     @Test
     fun nightModeToggleInReaderReRendersDarkAndLightTemplateAndPersists() {
@@ -181,9 +136,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         composeRule.waitForIdle()
 
         // In WEB mode, `7` opens PageMore with Share page, without Save article.
-        key(KeyEvent.KEYCODE_7)
-        assertTop(Screen.PageMore)
-        awaitText(str(R.string.page_more_title))
+        browse.openPageMore()
         composeRule.onNodeWithText("1 ${str(R.string.page_more_share_page)}").assertIsDisplayed()
         composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.page_more_save_article), substring = true)
@@ -202,11 +155,9 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         assertEquals(page, inner.getStringExtra(Intent.EXTRA_TEXT))
 
         // Enter Reader mode, push PageMore, press Back -> Reader mode survives.
-        val liveAfterPop = composeRule.activity.liveWebView()
+        val liveAfterPop = browse.webView()
         enterReader(liveAfterPop)
-        key(KeyEvent.KEYCODE_7)
-        assertTop(Screen.PageMore)
-        awaitText(str(R.string.page_more_title))
+        browse.openPageMore()
         composeRule.onNodeWithText("2 ${str(R.string.page_more_save_article)}").assertIsDisplayed()
 
         pressBack()
@@ -217,9 +168,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
     @Test
     fun pageActionsOpensSettingsDirectlyAndBackReturnsToThePage() {
         openPage()
-        key(KeyEvent.KEYCODE_7)
-        assertTop(Screen.PageMore)
-        awaitText(str(R.string.page_more_title))
+        browse.openPageMore()
         composeRule.onNodeWithText("2 ${str(R.string.settings_title)}").assertIsDisplayed()
 
         key(KeyEvent.KEYCODE_2)
@@ -252,19 +201,12 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
                     .put("type", "application/atom+xml"),
             )
             .toString()
-        val feedCallback = shadowOf(webView).lastEvaluatedJavascriptCallback
-        assertNotNull("page finish must evaluate FeedDiscovery", feedCallback)
-        composeRule.runOnUiThread {
-            feedCallback!!.onReceiveValue(JSONObject.quote(feedsJson))
-        }
-        composeRule.waitForIdle()
+        browse.deliverFeeds(webView, feedsJson)
 
         // Status strip advertises the discovered feeds.
         awaitText("2 feeds found — press 7")
 
-        key(KeyEvent.KEYCODE_7)
-        assertTop(Screen.PageMore)
-        awaitText(str(R.string.page_more_title))
+        browse.openPageMore()
         composeRule.onNodeWithText("2 Subscribe: Tech RSS").assertIsDisplayed()
         composeRule.onNodeWithText("3 ${str(R.string.page_more_subscribe_feed)}").assertIsDisplayed()
 
@@ -281,9 +223,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
         val webView = openPage()
 
         // Trigger a main-frame load error.
-        composeRule.runOnUiThread {
-            webView.webViewClient.onReceivedError(webView, TestRequest(page), null)
-        }
+        browse.deliverLoadError(page, webView = webView)
         awaitText(str(R.string.browse_error_retry_hint))
 
         // Park markers on the WebView so any accidental JS eval or reload is visible.

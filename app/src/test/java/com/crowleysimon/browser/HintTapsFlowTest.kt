@@ -5,16 +5,13 @@ import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.browser.settings.SettingsStore
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.PageCss
@@ -24,7 +21,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -50,53 +46,18 @@ class HintTapsFlowTest : FlowTestBase() {
 
     private val page = "https://one.example/"
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
-    private fun openAddress() {
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-    }
+    private fun openAddress() = address.open()
 
-    /** Home → More (the `*` key), the production route to the menu. */
-    private fun openMore() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: only the More menu renders this numbered row.
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-    }
+    private fun openMore() = home.openMore()
 
-    /** Home → More → Settings (digit 3, so a remembered More selection cannot interfere). */
-    private fun openSettings() {
-        openMore()
-        key(KeyEvent.KEYCODE_3)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitHome()
-        awaitText("1 Alpha")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
 
-    private fun deliverLinks(webView: WebView, links: JSONArray) {
-        val shadow = shadowOf(webView)
-        assertTrue(
-            "5 on a page must ask the page to number its links",
-            shadow.lastEvaluatedJavascript.contains("data-keypad-link"),
-        )
-        val callback = shadow.lastEvaluatedJavascriptCallback
-        assertNotNull("link mode must install the result callback", callback)
-        composeRule.runOnUiThread {
-            callback.onReceiveValue(JSONObject.quote(links.toString()))
-        }
-        composeRule.waitForIdle()
-    }
+    private fun deliverLinks(webView: WebView, links: JSONArray) =
+        browse.deliverLinks(webView, links)
 
     // ------------------------------------------------------------------ Home
 
@@ -160,7 +121,7 @@ class HintTapsFlowTest : FlowTestBase() {
     fun addressGoHintOpensTheTypedAddress() {
         awaitHome()
         openAddress()
-        composeRule.onNode(hasSetTextAction()).performTextInput("example.com")
+        address.type("example.com")
 
         // `OK Go` is the hint for the `activate` closure OK also runs.
         composeRule.onNodeWithText(str(R.string.hint_go)).performClick()

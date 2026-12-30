@@ -12,12 +12,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.browser.data.Licenses
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.assertConsumed
 import com.crowleysimon.browser.testing.assertHintBarPinned
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -44,56 +42,23 @@ class ContractsFlowTest : FlowTestBase() {
 
     private val page = "https://one.example/"
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
-    /** Down from the address row to the filter chip, Down again into the list. */
-    private fun intoList() {
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-    }
+    private fun intoList() = home.intoList()
 
-    private fun awaitMore() = awaitText("1 ${str(R.string.more_open_bookmarks)}")
+    private fun awaitMore() = home.awaitMore()
 
-    private fun openMore() {
-        key(KeyEvent.KEYCODE_STAR)
-        awaitMore()
-    }
+    private fun openMore() = home.openMore()
 
-    private fun openBookmarks() {
-        openMore()
-        key(KeyEvent.KEYCODE_1)
-        awaitText(str(R.string.bookmarks_title))
-    }
+    private fun openBookmarks() = home.openBookmarks()
 
-    private fun openHistory() {
-        openMore()
-        key(KeyEvent.KEYCODE_2)
-        awaitText(str(R.string.history_title))
-    }
+    private fun openHistory() = home.openHistory()
 
-    private fun openSettings() {
-        openMore()
-        key(KeyEvent.KEYCODE_3)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
-    private fun openLicences() {
-        openSettings()
-        key(KeyEvent.KEYCODE_9)
-        awaitText(str(R.string.licences_title))
-    }
+    private fun openLicences() = settingsScreen.openLicences()
 
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitHome()
-        awaitText("1 Alpha")
-        intoList()
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
 
     // ------------------------------------------- CTR-02 focus-ring ownership
 
@@ -140,9 +105,8 @@ class ContractsFlowTest : FlowTestBase() {
     fun suggestionSelectionAppearsOnlyWhileTheListOwnsFocus() {
         history("https://news.example/one", "News one", 1_000L)
         awaitHome()
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput("news")
+        address.open()
+        address.type("news")
         awaitText("News one")
 
         // The field owns focus while the suggestions are visible.
@@ -200,9 +164,8 @@ class ContractsFlowTest : FlowTestBase() {
         history("https://news.example/one", "News one", 1_000L)
         history("https://news.example/two", "News two", 2_000L)
         awaitHome()
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-        composeRule.onNode(hasSetTextAction()).performTextInput("news")
+        address.open()
+        address.type("news")
         awaitText("News two")
 
         // The IME owns the first Back; the second leaves Address.

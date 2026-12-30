@@ -2,16 +2,10 @@ package com.crowleysimon.browser
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
-import com.crowleysimon.browser.data.BrowserDatabase
-import com.crowleysimon.browser.data.HistoryEntity
-import com.crowleysimon.browser.data.stableIdFor
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -40,21 +34,8 @@ class SettingsFlowTest : FlowTestBase() {
     @Inject
     lateinit var settings: com.crowleysimon.browser.settings.SettingsStore
 
-    private fun has(text: String): Boolean =
-        composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-
     /** Home → More → Settings, the production route. */
-    private fun openSettings() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.settings_title))
-    }
+    private fun openSettings() = settingsScreen.open()
 
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
@@ -244,13 +225,11 @@ class SettingsFlowTest : FlowTestBase() {
         repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.clear_history_confirm_title))
+        confirmDialog.awaitClearHistory()
         // Nothing is deleted until the dialog is confirmed.
         org.junit.Assert.assertEquals(2, runBlocking { database.historyDao().count() })
 
-        composeRule.onNodeWithText(str(R.string.confirm_cancel)).performClick()
-
-        awaitGone(str(R.string.clear_history_confirm_title))
+        confirmDialog.cancelClearHistory()
         // Dismissed: the rows are still there.
         org.junit.Assert.assertEquals(2, runBlocking { database.historyDao().count() })
     }
@@ -263,11 +242,10 @@ class SettingsFlowTest : FlowTestBase() {
         repeat(7) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.clear_history_confirm_title))
+        confirmDialog.awaitClearHistory()
         // Material's AlertDialog puts its buttons in a separate window, so they
         // are addressed by tapping rather than by key. See ConfirmDialogFlowTest.
-        composeRule.onNodeWithText(str(R.string.clear_history_confirm_button))
-            .performClick()
+        confirmDialog.confirmClearHistory()
 
         org.junit.Assert.assertEquals(0, runBlocking { database.historyDao().count() })
         composeRule.waitUntil(

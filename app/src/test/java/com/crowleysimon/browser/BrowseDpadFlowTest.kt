@@ -8,7 +8,6 @@ import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.testing.assertConsumed
 import com.crowleysimon.browser.testing.dispatchKeyDown
 import com.crowleysimon.browser.testing.dispatchKeyUp
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import com.crowleysimon.browser.web.PageScroll
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -41,17 +40,7 @@ class BrowseDpadFlowTest : FlowTestBase() {
     private val page = "https://one.example/"
 
     /** Home → Recents list → row 1, the production route onto a page. */
-    private fun openPage(): WebView {
-        history(page, "Alpha", 1_000L)
-        awaitText(str(R.string.app_name))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Alpha")
 
     // ----------------------------------------------------------- page scroll
 
