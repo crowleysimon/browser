@@ -102,12 +102,12 @@ class ConfigurationChangeFlowTest {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         awaitHome()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Bravo"), 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Bravo"), 5_000)
         // Address row -> filter -> list, then Down selects the second row.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("2 Alpha").assertIsSelected()
+        composeRule.onNodeWithText("Alpha").assertIsSelected()
 
         switchToNightMode()
 
@@ -118,7 +118,7 @@ class ConfigurationChangeFlowTest {
         )
         // A list row reports `selected` only while the list itself owns focus,
         // so this is the focus region the probe shows being lost.
-        composeRule.onNodeWithText("2 Alpha").assertIsSelected()
+        composeRule.onNodeWithText("Alpha").assertIsSelected()
         // And OK still acts on that row rather than falling back to the
         // address row Home focuses on entry.
         key(KeyEvent.KEYCODE_DPAD_CENTER)

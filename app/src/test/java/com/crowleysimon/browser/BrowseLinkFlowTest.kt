@@ -72,10 +72,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
     fun aDigitInLinkModeLoadsThatLinksHref() {
         val webView = openPage()
 
-        // The page bar must say the mode exists; the numbered overlay alone
-        // would leave a user guessing which key starts it.
-        composeRule.onNodeWithText("Links").assertIsDisplayed()
-
+        // Link mode is entered directly with 5.
         key(KeyEvent.KEYCODE_5)
         deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
 

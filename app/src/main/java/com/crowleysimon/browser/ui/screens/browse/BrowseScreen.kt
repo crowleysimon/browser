@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.browser.R
 import com.crowleysimon.browser.ui.LocalAppController
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.HardwareProgressBar
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.browser.ui.nav.Navigator
@@ -616,47 +616,33 @@ fun BrowseContent(
         // When the error pane replaces the page, the bar follows the pane: OK
         // edits a refused address or retries a failure, and none of the page
         // actions are advertised because there is no visible page to act on.
-        HintBar(
-            hints = when {
-                state.refusedUrl != null -> listOf(
-                    Hint(key = "OK", label = editAddressLabel, onClick = onEditAddress),
-                )
+        when {
+            state.refusedUrl != null -> SoftkeyBar(
+                center = Softkey(key = "OK", label = editAddressLabel, onClick = onEditAddress),
+            )
 
-                state.error != null -> listOf(
-                    Hint(key = "OK", label = retryLabel, onClick = onRetry),
-                )
+            state.error != null -> SoftkeyBar(
+                center = Softkey(key = "OK", label = retryLabel, onClick = onRetry),
+            )
 
-                state.linkMode -> listOf(
-                    Hint(key = "OK", label = openLabel, onClick = onOpenSelectedLink),
-                    Hint(key = "0", label = newTabLabel, onClick = onOpenSelectedLinkInNewTab),
-                    Hint(key = "5", label = closeLabel, onClick = onExitLinks),
-                )
+            state.linkMode -> SoftkeyBar(
+                left = Softkey(key = "OK", label = openLabel, onClick = onOpenSelectedLink),
+                center = Softkey(key = "0", label = newTabLabel, onClick = onOpenSelectedLinkInNewTab),
+                right = Softkey(key = "5", label = closeLabel, onClick = onExitLinks),
+            )
 
-                // A Reader document is generated from the page, so `*` leaves
-                // it rather than reading it again, and there is no page for
-                // Reload to fetch: name the exit and drop the dead key.
-                state.mode == BrowseMode.READER -> listOf(
-                    Hint(key = "*", label = webLabel, onClick = onToggleReader),
-                    Hint(key = "#", label = nightLabel, onClick = onToggleNight),
-                    Hint(key = "2", label = saveLabel, onClick = onSaveBookmark),
-                    Hint(key = "OK", label = addressLabel, onClick = onAddress),
-                    Hint(key = "5", label = linksLabel, onClick = onEnterLinks),
-                    Hint(key = "7", label = moreLabel, onClick = onOpenPageMore),
-                    Hint(key = "0", label = tabsLabel, onClick = onOpenTabs),
-                )
+            state.mode == BrowseMode.READER -> SoftkeyBar(
+                left = Softkey(key = "Call", label = addressLabel, onClick = onAddress),
+                center = Softkey(key = "*", label = webLabel, onClick = onToggleReader),
+                right = Softkey(key = "#", label = linksLabel, onClick = onEnterLinks),
+            )
 
-                else -> listOf(
-                    Hint(key = "*", label = readLabel, onClick = onToggleReader),
-                    Hint(key = "#", label = nightLabel, onClick = onToggleNight),
-                    Hint(key = "2", label = saveLabel, onClick = onSaveBookmark),
-                    Hint(key = "OK", label = addressLabel, onClick = onAddress),
-                    Hint(key = "5", label = linksLabel, onClick = onEnterLinks),
-                    Hint(key = "7", label = moreLabel, onClick = onOpenPageMore),
-                    Hint(key = "8", label = reloadLabel, onClick = onReload),
-                    Hint(key = "0", label = tabsLabel, onClick = onOpenTabs),
-                )
-            },
-        )
+            else -> SoftkeyBar(
+                left = Softkey(key = "Call", label = addressLabel, onClick = onAddress),
+                center = Softkey(key = "*", label = readLabel, onClick = onToggleReader),
+                right = Softkey(key = "7", label = moreLabel, onClick = onOpenPageMore),
+            )
+        }
     }
 }
 
@@ -723,8 +709,8 @@ private fun StatusStrip(state: BrowseState) {
             }
         }
         if (!showingError && state.progress < 100) {
-            LinearWavyProgressIndicator(
-                progress = { state.progress / 100f },
+            HardwareProgressBar(
+                progress = state.progress / 100f,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             )
         }

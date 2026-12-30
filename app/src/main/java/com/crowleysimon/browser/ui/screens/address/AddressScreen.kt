@@ -2,7 +2,6 @@ package com.crowleysimon.browser.ui.screens.address
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -57,9 +56,11 @@ import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.theme.FamilyMotion
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.browser.ui.nav.Navigator
 import com.crowleysimon.browser.web.Suggestion
 import com.crowleysimon.browser.web.TypedAction
@@ -164,27 +165,22 @@ fun AddressScreen(
     // only appear while the field owns focus. Without it the empty field is
     // just a cursor, which does not tell a keypad user whether typing will
     // edit the address or move through the suggestions below.
-    val motion = MaterialTheme.motionScheme
+    val colors = FamilyTheme.colors
     val fieldBorderColor by animateColorAsState(
-        targetValue = if (fieldFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = motion.fastEffectsSpec(),
+        targetValue = if (fieldFocused) colors.accent else Color.Transparent,
+        animationSpec = FamilyMotion.fastSpec(),
         label = "addressFieldBorder",
     )
-    val fieldCorner by animateDpAsState(
-        targetValue = if (fieldFocused) 20.dp else 14.dp,
-        animationSpec = motion.fastSpatialSpec(),
-        label = "addressFieldCorner",
-    )
-    val fieldShape = RoundedCornerShape(fieldCorner)
+    val fieldShape = RoundedCornerShape(8.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow, fieldShape)
-                .border(2.dp, fieldBorderColor, fieldShape)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .background(colors.surfaceSubtle, fieldShape)
+                .border(1.5.dp, fieldBorderColor, fieldShape)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             BasicTextField(
                 value = fieldValue,
@@ -367,48 +363,40 @@ fun AddressScreen(
         // Back closes the screen. With no rows there is no action to describe,
         // so the bar hides.
         val hasSuggestions = state.suggestions.isNotEmpty()
-        HintBar(
-            hints = when {
-                fieldFocused -> listOf(
-                    Hint(key = "OK", label = stringResource(R.string.hint_go), onClick = activate),
-                    if (hasSuggestions) {
-                        Hint(
-                            key = "▼",
-                            label = stringResource(R.string.hint_suggestions),
-                            onClick = { resultsFocus.requestFocus() },
-                        )
-                    } else {
-                        Hint(
-                            key = "▼",
-                            label = stringResource(R.string.hint_hide_keyboard),
-                            onClick = leaveField,
-                        )
-                    },
-                )
-                hasSuggestions -> buildList {
-                    add(Hint(key = "OK", label = stringResource(R.string.hint_open), onClick = { viewModel.activateFocused(state.suggestions.getOrNull(selected)) }))
-                    // Up only returns to the field from the first row; on any
-                    // other row it steps up through the list, so the bar must
-                    // not promise Field where it cannot go.
-                    if (selected == 0) {
-                        add(
-                            Hint(
-                                key = "▲",
-                                label = stringResource(R.string.hint_field),
-                                onClick = { fieldFocus.requestFocus() },
-                            ),
-                        )
-                    }
-                    add(
-                        Hint(
-                            key = "Back",
-                            label = stringResource(R.string.hint_close),
-                            onClick = { if (!controller.handleBack()) navigator.pop() },
-                        ),
+        when {
+            fieldFocused -> SoftkeyBar(
+                left = Softkey(key = "OK", label = stringResource(R.string.hint_go), onClick = activate),
+                right = if (hasSuggestions) {
+                    Softkey(
+                        key = "▼",
+                        label = stringResource(R.string.hint_suggestions),
+                        onClick = { resultsFocus.requestFocus() },
                     )
-                }
-                else -> emptyList()
-            },
-        )
+                } else {
+                    Softkey(
+                        key = "▼",
+                        label = stringResource(R.string.hint_hide_keyboard),
+                        onClick = leaveField,
+                    )
+                },
+            )
+            hasSuggestions -> SoftkeyBar(
+                left = if (selected == 0) {
+                    Softkey(
+                        key = "▲",
+                        label = stringResource(R.string.hint_field),
+                        onClick = { fieldFocus.requestFocus() },
+                    )
+                } else {
+                    null
+                },
+                right = Softkey(
+                    key = "Back",
+                    label = stringResource(R.string.hint_close),
+                    onClick = { if (!controller.handleBack()) navigator.pop() },
+                ),
+            )
+            else -> SoftkeyBar()
+        }
     }
 }

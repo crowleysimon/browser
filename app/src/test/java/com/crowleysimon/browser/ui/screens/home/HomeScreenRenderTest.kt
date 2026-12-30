@@ -97,9 +97,9 @@ class HomeScreenRenderTest {
         compose.onNodeWithText(str(R.string.home_filter_bookmarks))
             .assertIsDisplayed()
             .assertIsNotSelected()
-        // Numbered rows: the digit shortcut label a user relies on.
-        compose.onNodeWithText("1 Alpha").assertIsDisplayed()
-        compose.onNodeWithText("2 Beta").assertIsDisplayed()
+        // Unbounded Recents stream omits 1–9 index chips so titles get full width.
+        compose.onNodeWithText("Alpha").assertIsDisplayed()
+        compose.onNodeWithText("Beta").assertIsDisplayed()
         compose.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
         compose.assertHintBarPinned(str(R.string.hint_more))
     }

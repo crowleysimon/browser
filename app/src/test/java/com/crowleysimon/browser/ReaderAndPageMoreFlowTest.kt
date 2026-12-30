@@ -59,7 +59,7 @@ class ReaderAndPageMoreFlowTest : FlowTestBase() {
 
     private fun openPage(): WebView {
         history(page, "Essay", 1_000L)
-        awaitText("1 Essay")
+        awaitText("Essay")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)

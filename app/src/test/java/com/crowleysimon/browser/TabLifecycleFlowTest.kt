@@ -51,7 +51,7 @@ class TabLifecycleFlowTest : FlowTestBase() {
         title: String = "Alpha",
     ): WebView {
         history(url, title, 1_000L)
-        awaitText("1 $title")
+        awaitText(title)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_CENTER)

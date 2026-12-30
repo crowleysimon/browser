@@ -22,10 +22,10 @@ import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.browser.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import java.time.Instant
@@ -154,12 +154,10 @@ fun SettingsScreen(
             )
         }
         val adjustLabel = stringResource(R.string.hint_adjust)
-        HintBar(
-            hints = listOfNotNull(
-                numbered.getOrNull(selected)?.second?.adjust?.let { adjust ->
-                    Hint(key = "◀▶", label = adjustLabel, onClick = { adjust(1) })
-                },
-            ),
+        SoftkeyBar(
+            center = numbered.getOrNull(selected)?.second?.adjust?.let { adjust ->
+                Softkey(key = "◀▶", label = adjustLabel, onClick = { adjust(1) })
+            },
         )
     }
 

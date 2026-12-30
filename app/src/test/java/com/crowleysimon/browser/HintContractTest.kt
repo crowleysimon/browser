@@ -23,7 +23,7 @@ class HintContractTest {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val text = file.readText()
-                Regex("""\bHint\s*\(""").findAll(text).forEach { match ->
+                Regex("""\bSoftkey\s*\(""").findAll(text).forEach { match ->
                     val start = match.range.last
                     var depth = 1
                     var end = start + 1
@@ -36,13 +36,13 @@ class HintContractTest {
                     }
                     val call = text.substring(match.range.first, end)
                     assertTrue(
-                        "${file.name} builds an inert Hint without onClick: $call",
+                        "${file.name} builds an inert Softkey without onClick: $call",
                         call.contains("onClick"),
                     )
                     checked += 1
                 }
             }
 
-        assertTrue("expected to inspect screen Hint calls", checked > 0)
+        assertTrue("expected to inspect screen Softkey calls", checked > 0)
     }
 }

@@ -59,5 +59,10 @@ object Licenses {
             name = "Peter Lowe's Ad and tracking server list (bundled asset)",
             licence = "MIT",
         ),
+        LicenseEntry(
+            groupPrefix = "org.rsms.inter",
+            name = "Inter typeface (bundled in family-ui)",
+            licence = "SIL OFL 1.1",
+        ),
     )
 }

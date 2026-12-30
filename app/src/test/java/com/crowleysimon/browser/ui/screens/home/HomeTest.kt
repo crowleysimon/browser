@@ -248,9 +248,6 @@ class HomeContentTest {
         // single "Recents" pill leaves Bookmarks reachable but invisible.
         compose.onNodeWithText("Recents").assertIsDisplayed().assertIsSelected()
         compose.onNodeWithText("Bookmarks").assertIsDisplayed()
-        // Seeing both chips is not enough to know the D-pad swaps them; the
-        // focused filter bar names that action in the hint bar.
-        compose.onNodeWithText("Filter").assertIsDisplayed()
 
         compose.runOnIdle { filterFocus.requestFocus() }
         compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }

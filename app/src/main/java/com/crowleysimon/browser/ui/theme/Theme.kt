@@ -8,13 +8,13 @@ import com.crowleysimon.family.ui.theme.FamilyTheme
 
 /** Cobalt Blue hue from the family-ui design spec. */
 private val BrowserAccent = FamilyAccent(
-    lightPrimary = Color(0xFF1D63D5),
+    lightPrimary = Color(0xFF1C5FD0),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFD8E7FF),
-    lightOnPrimaryContainer = Color(0xFF08275C),
-    darkPrimary = Color(0xFF7FB4FF),
-    darkOnPrimary = Color(0xFF071E42),
-    darkPrimaryContainer = Color(0xFF163666),
+    lightPrimaryContainer = Color(0xFFE7F0FE),
+    lightOnPrimaryContainer = Color(0xFF072559),
+    darkPrimary = Color(0xFF72ACFF),
+    darkOnPrimary = Color(0xFF06142A),
+    darkPrimaryContainer = Color(0xFF12213A),
     darkOnPrimaryContainer = Color(0xFFCCE0FF),
 )
 
