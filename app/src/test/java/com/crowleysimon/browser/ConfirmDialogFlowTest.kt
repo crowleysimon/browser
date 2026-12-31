@@ -67,7 +67,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
     fun clearHistoryFromMoreAsksBeforeDeletingAndCancelsSafely() {
         twoHistoryRows()
         home.awaitShown()
-        awaitText("1 Second visit")
+        awaitText("Second visit")
         home.openClearHistoryFromMore()
 
         // The dialog says what it will do, and nothing is gone yet.
@@ -85,7 +85,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
     fun callInTheSameFrameAsTheDialogRequestStaysOnMore() {
         twoHistoryRows()
         home.awaitShown()
-        awaitText("1 Second visit")
+        awaitText("Second visit")
         home.openMore()
         repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
 
@@ -105,7 +105,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
     fun callWithClearHistoryDialogOpenStaysOnMoreAfterActivityRecreation() {
         twoHistoryRows()
         home.awaitShown()
-        awaitText("1 Second visit")
+        awaitText("Second visit")
         home.openClearHistoryFromMore()
 
         composeRule.activityRule.scenario.recreate()
@@ -126,7 +126,7 @@ class ConfirmDialogFlowTest : FlowTestBase() {
     fun confirmingClearHistoryFromMoreEmptiesTheRealTable() {
         twoHistoryRows()
         home.awaitShown()
-        awaitText("1 Second visit")
+        awaitText("Second visit")
         home.openClearHistoryFromMore()
 
         confirmDialog.confirmClearHistory()

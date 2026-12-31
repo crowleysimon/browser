@@ -51,13 +51,12 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun homeListsTheHistorySeededIntoTheRealDatabase() {
         threePages()
         awaitHome()
-        awaitText("1 Charlie")
+        awaitText("Charlie")
 
-        // Newest first and numbered from 1: the order the real DAO returns,
-        // rendered through the real HomeViewModel.
-        composeRule.onNodeWithText("1 Charlie").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Bravo").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Alpha").assertIsDisplayed()
+        // Newest first without 1–9 chips on the Recents stream (v2 Law 1).
+        composeRule.onNodeWithText("Charlie").assertIsDisplayed()
+        composeRule.onNodeWithText("Bravo").assertIsDisplayed()
+        composeRule.onNodeWithText("Alpha").assertIsDisplayed()
     }
 
     @Test
@@ -73,8 +72,8 @@ class HomeNavigationFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
-        awaitText("1 Visited page")
-        composeRule.onNodeWithText("1 Visited page").assertIsDisplayed()
+        awaitText("Visited page")
+        composeRule.onNodeWithText("Visited page").assertIsDisplayed()
 
         // Down hands focus from the address row to the filter chip, which owns
         // the Left/Right cycle.
@@ -96,7 +95,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         composeRule.onNodeWithText(str(R.string.home_filter_recents))
             .assertIsDisplayed()
             .assertIsSelected()
-        composeRule.onNodeWithText("1 Visited page").assertIsDisplayed()
+        composeRule.onNodeWithText("Visited page").assertIsDisplayed()
         composeRule.onNodeWithText("Saved page").assertDoesNotExist()
     }
 
@@ -106,7 +105,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun okOpensTheRowTheSelectionIsOn() {
         threePages()
         awaitHome()
-        awaitText("1 Charlie")
+        awaitText("Charlie")
         intoList()
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -135,10 +134,10 @@ class HomeNavigationFlowTest : FlowTestBase() {
         // and Down again must land on the list even though there is only one
         // row to land on.
         history("https://only.example/", "Only", 1_000L)
-        awaitText("1 Only")
+        awaitText("Only")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Only") and isSelected(), 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Only") and isSelected(), 5_000)
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://only.example/"))
@@ -148,7 +147,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun downWalksTheListAndOkOpensWhereItStopped() {
         threePages()
         awaitHome()
-        awaitText("1 Charlie")
+        awaitText("Charlie")
         intoList()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
@@ -158,10 +157,14 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
     @Test
     fun aDigitJumpsToAndActivatesThatRow() {
-        threePages()
+        bookmark("https://one.example/", "Alpha", 1_000L)
+        bookmark("https://two.example/", "Bravo", 2_000L)
+        bookmark("https://three.example/", "Charlie", 3_000L)
         awaitHome()
-        awaitText("2 Bravo")
-        intoList()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("1 Charlie")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         key(KeyEvent.KEYCODE_2)
 
@@ -170,13 +173,15 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
     @Test
     fun digitOneOnTheAddressRowOpensTheFirstRecent() {
-        threePages()
+        bookmark("https://one.example/", "Alpha", 1_000L)
+        bookmark("https://two.example/", "Bravo", 2_000L)
+        bookmark("https://three.example/", "Charlie", 3_000L)
         awaitHome()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
         awaitText("1 Charlie")
+        key(KeyEvent.KEYCODE_DPAD_UP)
 
-        // The numbered badge is drawn on the row while the address row owns the
-        // focus ring, so the digit it advertises must work in exactly that
-        // state -- without pressing Down into the list first.
         composeRule.waitUntilExactlyOneExists(
             hasText(str(R.string.home_address)) and isFocused(),
             5_000,
@@ -189,11 +194,16 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
     @Test
     fun aDigitFromTheAddressRowMovesTheSelectionToThatRow() {
-        threePages()
+        bookmark("https://one.example/", "Alpha", 1_000L)
+        bookmark("https://two.example/", "Bravo", 2_000L)
+        bookmark("https://three.example/", "Charlie", 3_000L)
         awaitHome()
-        awaitText("2 Bravo")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("1 Charlie")
+        key(KeyEvent.KEYCODE_DPAD_UP)
 
-        // Pressing 2 from the address row opens Bravo's page in a new tab.
+        // Pressing 2 from the address row opens Bravo's bookmark.
         key(KeyEvent.KEYCODE_2)
         assertTop(Screen.Browse("https://two.example/"))
 
@@ -201,19 +211,17 @@ class HomeNavigationFlowTest : FlowTestBase() {
         awaitHome()
         awaitText("2 Bravo")
 
-        // That press must also move the highlight to row 2: `*` opens More for
-        // the selected row, so a stale selection would carry row 1's URL into
-        // the menu (and, on Bookmarks, delete the wrong bookmark).
+        // Selection moved to row 2 so `*` opens More for Bravo.
         key(KeyEvent.KEYCODE_STAR)
         awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        assertTop(Screen.More(HomeFilter.RECENTS, "https://two.example/"))
+        assertTop(Screen.More(HomeFilter.BOOKMARKS, "https://two.example/"))
     }
 
     @Test
     fun aDigitBeyondTheListDoesNothing() {
         twoPagesOnesDigitIsEnough()
         awaitHome()
-        awaitText("1 Bravo")
+        awaitText("Bravo")
         intoList()
 
         key(KeyEvent.KEYCODE_7)
@@ -311,7 +319,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun starOpensTheMoreMenuCarryingTheFocusedUrl() {
         history("https://one.example/", "Alpha", 1_000L)
         awaitHome()
-        awaitText("1 Alpha")
+        awaitText("Alpha")
         intoList()
 
         key(KeyEvent.KEYCODE_STAR)
@@ -387,7 +395,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
-        awaitText("1 Visited page")
+        awaitText("Visited page")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         awaitText("1 Saved page")
@@ -414,7 +422,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         awaitHome()
-        awaitText("1 Bravo")
+        awaitText("Bravo")
         intoList()
         // One more Down moves the selection to row 2.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -428,7 +436,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_BACK)
 
         awaitHome()
-        awaitText("1 Bravo")
+        awaitText("Bravo")
         assertTop(Screen.Home)
         // More is player-like: a fresh push opens on row 1 rather than carrying
         // the row the previous visit left focused.
@@ -442,7 +450,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         awaitHome()
-        awaitText("1 Bravo")
+        awaitText("Bravo")
         intoList()
         // One more Down moves the selection to row 2.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -455,13 +463,13 @@ class HomeNavigationFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
-        awaitText("2 Alpha")
+        awaitText("Alpha")
         assertTop(Screen.Home)
 
         // Returning from More must put focus back where it was: the list, with
         // row 2 still highlighted. OK must activate that row, not the address
         // bar that Home otherwise focuses on entry.
-        composeRule.onNodeWithText("2 Alpha").assertIsSelected()
+        composeRule.onNodeWithText("Alpha").assertIsSelected()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://one.example/"))
     }
@@ -470,7 +478,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun backFromASecondLevelScreenUnwindsOneAtATime() {
         history("https://one.example/", "Visited page", 1_000L)
         awaitHome()
-        awaitText("1 Visited page")
+        awaitText("Visited page")
         key(KeyEvent.KEYCODE_STAR)
         // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
         // never by Home (Home's `*` hint is the other "More", so the old wait
@@ -533,7 +541,7 @@ class HomeNavigationFlowTest : FlowTestBase() {
     fun upFromTheFirstRowReachesTheAddressRowInOnePress() {
         threePages()
         awaitHome()
-        awaitText("1 Charlie")
+        awaitText("Charlie")
         intoList()
 
         // Up from row 1 goes straight back to the address row. OK must open

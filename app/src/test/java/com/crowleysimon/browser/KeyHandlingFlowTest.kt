@@ -445,7 +445,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun backPopsOneScreenAtATime() {
         fivePages()
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
         intoList()
         key(KeyEvent.KEYCODE_STAR)
         // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
@@ -466,7 +466,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun theSelectionSurvivesAMenuRoundTrip() {
         fivePages()
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
         intoList()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
@@ -478,7 +478,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
 
         // The remembered selection is read back by pushing the menu again, which
         // is the only route to the selected row's url.

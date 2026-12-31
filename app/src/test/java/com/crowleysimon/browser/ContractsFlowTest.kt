@@ -67,13 +67,13 @@ class ContractsFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         history("https://two.example/", "Bravo", 2_000L)
         awaitHome()
-        awaitText("1 Bravo")
+        awaitText("Bravo")
 
         // The active filter chip also reports Selected — it is the chosen
         // filter, a tab-like state — whether or not it draws a ring. Count the
         // focus-ring rule on the address row and the list rows instead.
         val focusRing = hasText(str(R.string.home_address)) or
-            hasText("1 Bravo") or hasText("2 Alpha")
+            hasText("Bravo") or hasText("Alpha")
 
         // The address row owns arrival focus, so its ring must be visible.
         composeRule.onNodeWithText(str(R.string.home_address)).assertIsSelected()
@@ -84,7 +84,7 @@ class ContractsFlowTest : FlowTestBase() {
 
         // The list owns focus: exactly the anchored row is selected.
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("1 Bravo").assertIsSelected()
+        composeRule.onNodeWithText("Bravo").assertIsSelected()
         composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(1)
 
         // Up leaves the list for the address row directly: the row's ring must
@@ -98,7 +98,7 @@ class ContractsFlowTest : FlowTestBase() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         composeRule.onAllNodes(isSelected() and focusRing).assertCountEquals(0)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNodeWithText("1 Bravo").assertIsSelected()
+        composeRule.onNodeWithText("Bravo").assertIsSelected()
     }
 
     @Test
@@ -257,7 +257,7 @@ class ContractsFlowTest : FlowTestBase() {
         awaitMore()
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
-        awaitText("1 Alpha")
+        awaitText("Alpha")
 
         intoList()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -272,13 +272,15 @@ class ContractsFlowTest : FlowTestBase() {
 
     @Test
     fun elevenRowsKeepNineNumberedLabelsAndDigitNineStillWorks() {
-        // Oldest first, so row 1 reads "1 Page 10" and row 9 "9 Page 2".
+        // Bookmarks keeps 1–9 chips (v2 Law 1); oldest first so row 1 is "1 Page 10".
         repeat(11) { index ->
-            history("https://h$index.example/", "Page $index", (index + 1) * 1_000L)
+            bookmark("https://h$index.example/", "Page $index", (index + 1) * 1_000L)
         }
         awaitHome()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
         awaitText("1 Page 10")
-        intoList()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         composeRule.onNodeWithText("9 Page 2").assertIsSelected()
@@ -301,11 +303,11 @@ class ContractsFlowTest : FlowTestBase() {
     fun tappingAHomeRowOpensItLikeOk() {
         history(page, "Alpha", 1_000L)
         awaitHome()
-        awaitText("1 Alpha")
+        awaitText("Alpha")
 
         // The touch path on the list row itself (not the hint bar). The row is
         // the merged clickable node carrying the numbered title.
-        composeRule.onNodeWithText("1 Alpha").performClick()
+        composeRule.onNodeWithText("Alpha").performClick()
 
         assertTop(Screen.Browse(page))
     }
