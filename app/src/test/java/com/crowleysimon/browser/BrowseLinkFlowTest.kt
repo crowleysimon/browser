@@ -7,15 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.browser.testing.FlowTestBase
-import com.crowleysimon.browser.testing.liveWebView
 import com.crowleysimon.browser.ui.nav.Screen
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,32 +37,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
     private val secondLink = "https://en.wikipedia.org/wiki/Example"
 
     /** Home → Recents list → row 1, the production route onto a page. */
-    private fun openPage(): WebView {
-        history(page, "Results", 1_000L)
-        awaitText(str(R.string.app_name))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(page))
-        val webView = composeRule.activity.liveWebView()
-        composeRule.onNodeWithText(page).assertIsDisplayed()
-        return webView
-    }
-
-    private fun deliverLinks(webView: WebView, links: JSONArray) {
-        val shadow = shadowOf(webView)
-        assertTrue(
-            "5 on a page must ask the page to number its links",
-            shadow.lastEvaluatedJavascript.contains("data-keypad-link"),
-        )
-        val callback = shadow.lastEvaluatedJavascriptCallback
-        assertNotNull("link mode must install the result callback", callback)
-        composeRule.runOnUiThread {
-            // evaluateJavascript hands a JS string result back JSON-quoted.
-            callback.onReceiveValue(JSONObject.quote(links.toString()))
-        }
-        composeRule.waitForIdle()
-    }
+    private fun openPage(): WebView = home.openFirstRecent(page, "Results")
 
     @Test
     fun aDigitInLinkModeLoadsThatLinksHref() {
@@ -74,7 +45,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
 
         // Link mode is entered directly with 5.
         key(KeyEvent.KEYCODE_5)
-        deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
+        browse.deliverLinks(webView, firstLink, secondLink)
 
         // The cursor starts on the first link, and the strip says where it goes.
         composeRule.onNodeWithText(firstLink).assertIsDisplayed()
@@ -104,7 +75,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
         // The page answers that it has nothing to open. Entering link mode was
         // only a request; the bar must not keep advertising Open/1-9 over a
         // page with no numbered targets.
-        deliverLinks(webView, JSONArray())
+        browse.deliverLinks(webView, JSONArray())
 
         composeRule.onNodeWithText(str(R.string.browse_links_empty)).assertIsDisplayed()
         composeRule.onAllNodesWithText(str(R.string.hint_open)).assertCountEquals(0)
@@ -126,7 +97,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
             "https://example.com/2",
             "https://example.com/3",
         )
-        deliverLinks(webView, JSONArray(links))
+        browse.deliverLinks(webView, JSONArray(links))
         composeRule.onNodeWithText(links[0]).assertIsDisplayed()
 
         // A held Down stream (repeatCount 0, 1) steps twice to the third link.
@@ -142,7 +113,7 @@ class BrowseLinkFlowTest : FlowTestBase() {
     fun backExitsLinkModeWithoutLeavingPageAndRestoresPageMoreShortcut() {
         val webView = openPage()
         key(KeyEvent.KEYCODE_5)
-        deliverLinks(webView, JSONArray().put(firstLink).put(secondLink))
+        browse.deliverLinks(webView, firstLink, secondLink)
         composeRule.onNodeWithText(firstLink).assertIsDisplayed()
 
         // Back exits link mode while keeping the page open.

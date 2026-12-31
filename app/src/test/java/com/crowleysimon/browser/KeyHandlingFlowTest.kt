@@ -50,30 +50,14 @@ class KeyHandlingFlowTest : FlowTestBase() {
     @Inject
     lateinit var settings: SettingsStore
 
-    private fun awaitHome() = awaitText(str(R.string.app_name))
+    private fun awaitHome() = home.awaitShown()
 
     private fun nightIsOn() = runBlocking { settings.nightMode.first() }
 
-    /**
-     * `MainActivity`'s pound handler writes from `lifecycleScope`, so the store
-     * settles a frame or two after the key. Poll from the TEST thread, pumping
-     * the looper between reads: a `composeRule.waitUntil` would run the
-     * condition on the UI thread and block the write it is waiting for.
-     */
-    private fun awaitNight(expected: Boolean) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (nightIsOn() == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals("night mode never reached $expected", expected, nightIsOn())
-    }
+    private fun awaitNight(expected: Boolean) =
+        awaitPersisted(::nightIsOn, expected)
 
-    /** Down from the address row to the filter chip, Down again into the list. */
-    private fun intoList() {
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-    }
+    private fun intoList() = home.intoList()
 
     /**
      * Five history rows, seeded oldest first so the list reads newest first:
@@ -461,6 +445,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun backPopsOneScreenAtATime() {
         fivePages()
         awaitHome()
+        awaitText("1 Echo")
         intoList()
         key(KeyEvent.KEYCODE_STAR)
         // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
@@ -481,6 +466,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun theSelectionSurvivesAMenuRoundTrip() {
         fivePages()
         awaitHome()
+        awaitText("1 Echo")
         intoList()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
@@ -492,6 +478,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
+        awaitText("1 Echo")
 
         // The remembered selection is read back by pushing the menu again, which
         // is the only route to the selected row's url.

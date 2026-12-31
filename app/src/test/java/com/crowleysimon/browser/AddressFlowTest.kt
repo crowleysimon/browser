@@ -1,8 +1,6 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -11,13 +9,10 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import com.crowleysimon.browser.settings.SettingsStore
@@ -53,84 +48,18 @@ class AddressFlowTest : FlowTestBase() {
     @Inject
     lateinit var settings: SettingsStore
 
-    private fun openAddress() {
-        key(KeyEvent.KEYCODE_CALL)
-        awaitText(str(R.string.address_hint))
-    }
+    private fun openAddress() = address.open()
 
-    /**
-     * Types into the field and lets the screen settle.
-     *
-     * The settle is not optional. `AddressViewModel.state` is a `combine` of the
-     * text and the suggestion query, and the screen's `activate` closure reads
-     * the *recomposed* suggestion list. Dispatching OK in the same instant as the
-     * input leaves that list describing the previous (empty) query, and an
-     * empty query matches every row in the tables — so OK would open row 1
-     * rather than what was typed. `HomeNavigationFlowTest` synchronises the same
-     * way by awaiting the suggestion it expects to see.
-     */
-    private fun type(text: String) {
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
-        composeRule.waitForIdle()
-    }
+    private fun type(text: String) = address.type(text)
 
     private fun storeEngine() = runBlocking { settings.searchEngine.first() }
 
-    /**
-     * Sends a key down the path the platform uses BEFORE the IME: ViewRootImpl
-     * hands the event to the focused view's `dispatchKeyEventPreIme`, and only
-     * then does Traditional T9 see it. Normal `Activity.dispatchKeyEvent` is
-     * the post-IME path, so it cannot model an IME that consumes Down.
-     */
-    private fun dispatchBeforeIme(keyCode: Int) {
-        composeRule.runOnUiThread {
-            val decor = composeRule.activity.window.decorView
-            val composeView = findView(decor, "androidx.compose.ui.platform.AndroidComposeView")
-                ?: error("Compose view not found")
-            composeView.requestFocus()
-        }
-        // Let any focus invalidation from taking Android focus settle before
-        // asking Compose's focus owner to intercept the key.
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            val decor = composeRule.activity.window.decorView
-            val composeView = findView(decor, "androidx.compose.ui.platform.AndroidComposeView")
-                ?: error("Compose view not found")
-            composeView.dispatchKeyEventPreIme(
-                KeyEvent(KeyEvent.ACTION_DOWN, keyCode),
-            )
-        }
-        composeRule.waitForIdle()
-    }
+    private fun dispatchBeforeIme(keyCode: Int) = address.dispatchBeforeIme(keyCode)
 
-    private fun findView(root: View, className: String): View? {
-        if (root.javaClass.name == className) return root
-        if (root is ViewGroup) {
-            for (index in 0 until root.childCount) {
-                findView(root.getChildAt(index), className)?.let { return it }
-            }
-        }
-        return null
-    }
-
-    /**
-     * `MainActivity`'s pound handler reads the current value and writes the
-     * opposite from `lifecycleScope`, so the store settles a frame or two after
-     * the key. Poll from the TEST thread, pumping the looper between reads: a
-     * `composeRule.waitUntil` would run the condition on the UI thread, and this
-     * read is a `runBlocking` on a DataStore flow — blocking the very coroutine
-     * that has to do the write.
-     */
     private fun nightIsOn(): Boolean = runBlocking { settings.nightMode.first() }
 
-    private fun awaitNight(expected: Boolean) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (nightIsOn() == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals("night mode never reached $expected", expected, nightIsOn())
-    }
+    private fun awaitNight(expected: Boolean) =
+        awaitPersisted(::nightIsOn, expected)
 
     // ------------------------------------------------------------ url shapes
 
@@ -762,7 +691,7 @@ class AddressFlowTest : FlowTestBase() {
 
         // The system IME's Go button (T9 action key on hardware) must reach
         // the same activate() closure as OK: `KeyboardActions(onGo = ...)`.
-        composeRule.onNode(hasSetTextAction()).performImeAction()
+        address.submitWithImeGo()
 
         assertTop(Screen.Browse("https://example.com"))
     }
@@ -774,6 +703,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Saved page")
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -786,6 +716,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://two.example/", "Bravo", 2_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("2 Alpha")
 
         // Newest first, so 2 is the older save.
         key(KeyEvent.KEYCODE_2)
@@ -799,6 +730,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://two.example/", "Bravo", 2_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Bravo")
 
         key(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -812,6 +744,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://three.example/", "Charlie", 3_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("2 Bravo")
 
         key(KeyEvent.KEYCODE_2)
 
@@ -823,6 +756,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://one.example/", "Alpha", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Alpha")
 
         // Re-opening a bookmark is an action; four pushes would leave the stack
         // at seven. This is the list screens' own DpadList guard, distinct from
@@ -838,6 +772,7 @@ class AddressFlowTest : FlowTestBase() {
         history("https://one.example/", "Alpha", 1_000L)
         awaitText(str(R.string.app_name))
         openHistory()
+        awaitText("1 Alpha")
 
         held(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
 
@@ -851,6 +786,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://three.example/", "Charlie", 3_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Charlie")
 
         // Directions are deliberately unguarded: holding Down must keep moving.
         held(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 2)
@@ -865,6 +801,7 @@ class AddressFlowTest : FlowTestBase() {
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitText(str(R.string.app_name))
         openBookmarks()
+        awaitText("1 Saved page")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTop(Screen.Browse("https://saved.example/"))
 
@@ -872,33 +809,11 @@ class AddressFlowTest : FlowTestBase() {
 
         // Back from a page opened off a list returns to that list, not Home.
         awaitText(str(R.string.bookmarks_title))
+        awaitText("1 Saved page")
         composeRule.onNodeWithText("1 Saved page").assertIsDisplayed()
     }
 
-    private fun openBookmarks() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.bookmarks_title))
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
+    private fun openBookmarks() = lists.openBookmarks(waitForRows = true)
 
-    private fun openHistory() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.history_title))
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("1 ", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
+    private fun openHistory() = lists.openHistory(waitForRows = true)
 }

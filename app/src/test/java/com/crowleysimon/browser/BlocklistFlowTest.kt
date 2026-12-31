@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
@@ -95,21 +94,7 @@ class BlocklistFlowTest : FlowTestBase() {
     }
 
     /** Home → More → Settings, then Down to the Update blocklist row. */
-    private fun openUpdateRow() {
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.settings_title))
-        // Rows: 0 engine, 1 text zoom, 2 page zoom, 3 blocking, 4 update blocklist.
-        repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        composeRule.onNodeWithText("5 ${str(R.string.settings_update_blocklist)}")
-            .assertIsDisplayed()
-    }
+    private fun openUpdateRow() = settingsScreen.openUpdateBlocklist()
 
     @Test
     fun aSuccessfulUpdateStampsTheRealStoreAndWritesTheFile() {

@@ -83,20 +83,8 @@ class BrowseFlowTest : FlowTestBase() {
     private val page = "https://one.example/"
 
     /** Home → Recents list → row 1, the production route onto a page. */
-    private fun openPage(url: String = page, title: String = "Alpha"): WebView {
-        history(url, title, 1_000L)
-        awaitText(str(R.string.app_name))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTop(Screen.Browse(url))
-        val webView = composeRule.activity.liveWebView()
-        // The status strip falls back to the url until a page title arrives,
-        // which is itself the assertion that the screen is really on the page
-        // the user opened rather than a blank one.
-        composeRule.onNodeWithText(url).assertIsDisplayed()
-        return webView
-    }
+    private fun openPage(url: String = page, title: String = "Alpha"): WebView =
+        home.openFirstRecent(url, title)
 
     /**
      * Runs a page event on the UI thread, which is where the WebView would
@@ -184,11 +172,7 @@ class BrowseFlowTest : FlowTestBase() {
         awaitGone(str(R.string.browse_saved))
     }
 
-    private fun pageEvent(block: (WebView) -> Unit) {
-        val webView = composeRule.activity.liveWebView()
-        composeRule.runOnUiThread { block(webView) }
-        composeRule.waitForIdle()
-    }
+    private fun pageEvent(block: (WebView) -> Unit) = browse.pageEvent(block = block)
 
     private fun storeZoom() = runBlocking { settings.textZoomPercent.first() }
     private fun storePageZoom() = runBlocking { settings.pageZoomPercent.first() }
@@ -203,48 +187,7 @@ class BrowseFlowTest : FlowTestBase() {
     private fun countOf(text: String) =
         composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
-    /**
-     * Waits for an async settings write to land, polling from the TEST thread
-     * and pumping the main looper between reads.
-     *
-     * It must not be a `composeRule.waitUntil { store... }`: that runs the
-     * condition on the UI thread, and each store read is a `runBlocking` on a
-     * DataStore flow — blocking the very main-thread coroutine (`viewModelScope`)
-     * that has to perform the write. This mirrors `SettingsFlowTest`, which
-     * synchronises on the on-screen row and then reads the store from the test
-     * thread. `adjustZoom`/`saveBookmark` update the ViewModel state synchronously
-     * and persist asynchronously, hence the poll.
-     */
-    private fun <T> awaitPersisted(read: () -> T, expected: T) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (read() == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals("the write never reached the real store", expected, read())
-    }
-
-    /**
-     * Waits for the live WebView to adopt the zoom the ViewModel holds.
-     *
-     * The ViewModel reads zoom back through the settings collector, so a write
-     * still in flight can publish an older value after a key has already moved
-     * the in-memory zoom. A burst of presses that does not wait for the page to
-     * catch up can therefore lose increments on a loaded suite run and stop
-     * short of the clamp — a timing artefact, not a clamp failure.
-     */
-    private fun awaitAppliedZoom(expected: Int) {
-        repeat(100) {
-            composeRule.waitForIdle()
-            if (composeRule.activity.liveWebView().settings.textZoom == expected) return
-            Thread.sleep(20)
-        }
-        assertEquals(
-            "the page never adopted zoom $expected",
-            expected,
-            composeRule.activity.liveWebView().settings.textZoom,
-        )
-    }
+    private fun awaitAppliedZoom(expected: Int) = browse.awaitAppliedZoom(expected)
 
     /**
      * The startup step `BrowserApplication` performs, run by hand: the test
@@ -373,18 +316,7 @@ class BrowseFlowTest : FlowTestBase() {
         assertTop(Screen.Browse(page))
         // Pushing Address disposes the Browse composition, so returning
         // recreates it: give the new WebView a moment to attach and load.
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            composeRule.waitForIdle()
-            val current = runCatching { composeRule.activity.liveWebView() }.getOrNull()
-            if (current != null && shadowOf(current).lastLoadedUrl == page) break
-            Thread.sleep(20)
-        }
-        assertEquals(
-            "OK without typing must reload the prefilled URL",
-            page,
-            shadowOf(composeRule.activity.liveWebView()).lastLoadedUrl,
-        )
+        browse.awaitLastLoadedUrl(page, message = "OK without typing must reload the prefilled URL")
     }
 
     @Test
@@ -449,14 +381,8 @@ class BrowseFlowTest : FlowTestBase() {
         awaitText(str(R.string.browse_saved))
 
         key(KeyEvent.KEYCODE_BACK)
-        awaitText(str(R.string.app_name))
-        key(KeyEvent.KEYCODE_STAR)
-        // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
-        // never by Home (Home's `*` hint is the other "More", so the old wait
-        // was already satisfied before `*` was dispatched).
-        awaitText("1 ${str(R.string.more_open_bookmarks)}")
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        awaitText(str(R.string.bookmarks_title))
+        home.awaitShown()
+        lists.openBookmarks()
 
         // The end-to-end proof: saved from a page, listed in the app. No page
         // title ever arrived, so the stored title is the url and the row shows
@@ -985,11 +911,6 @@ class BrowseFlowTest : FlowTestBase() {
     }
 
     /** Like [pageEvent] but returns the client's answer, read on the UI thread. */
-    private fun <T> pageEvent2(webView: WebView, block: (WebView) -> T): T {
-        var result: T? = null
-        composeRule.runOnUiThread { result = block(webView) }
-        composeRule.waitForIdle()
-        @Suppress("UNCHECKED_CAST")
-        return result as T
-    }
+    private fun <T> pageEvent2(webView: WebView, block: (WebView) -> T): T =
+        browse.pageEventResult(webView, block)
 }
