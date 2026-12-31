@@ -162,7 +162,7 @@ class BrowseFlowTest : FlowTestBase() {
         // The seeded row arrives through Home's flow asynchronously. Wait for
         // it: a one-row list wraps the three Downs below back onto the first
         // page, which is a race this test hit in the full-suite gate.
-        awaitText("2 Beta")
+        awaitText("Beta")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -363,8 +363,7 @@ class BrowseFlowTest : FlowTestBase() {
         val webView = openPage()
         pageEvent { it.webChromeClient?.onReceivedTitle(it, "Alpha page") }
 
-        // The Browse hint bar's "2 Save" is the reachable route to this action.
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        key(KeyEvent.KEYCODE_2)
 
         // The strip confirms it, and it is only rendered for a non-null status.
         awaitText(str(R.string.browse_saved))
@@ -378,7 +377,7 @@ class BrowseFlowTest : FlowTestBase() {
     @Test
     fun theSavedBookmarkIsVisibleOnTheBookmarksScreen() {
         openPage()
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        key(KeyEvent.KEYCODE_2)
         awaitText(str(R.string.browse_saved))
 
         key(KeyEvent.KEYCODE_BACK)
@@ -395,9 +394,9 @@ class BrowseFlowTest : FlowTestBase() {
     fun savingTheSamePageTwiceKeepsOneBookmark() {
         openPage()
 
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        key(KeyEvent.KEYCODE_2)
         awaitText(str(R.string.browse_saved))
-        composeRule.onNodeWithText(str(R.string.hint_save)).performClick()
+        key(KeyEvent.KEYCODE_2)
         composeRule.waitForIdle()
 
         // `BookmarkRepository.save` updates in place, so a second save must not
@@ -536,8 +535,8 @@ class BrowseFlowTest : FlowTestBase() {
 
         // Newest first, and the label is the title the page reported. The row
         // lands through Home's async flow, so wait for it before asserting.
-        awaitText("1 Fresh page")
-        composeRule.onNodeWithText("1 Fresh page").assertIsDisplayed()
+        awaitText("Fresh page")
+        composeRule.onNodeWithText("Fresh page").assertIsDisplayed()
         composeRule.onNodeWithText("https://fresh.example/").assertIsDisplayed()
     }
 
@@ -881,7 +880,7 @@ class BrowseFlowTest : FlowTestBase() {
         assertFalse("blocking must be off before the page is reopened", storeBlocking())
 
         // Tap the same Home row to reopen it without depending on focus memory.
-        composeRule.onNodeWithText("1 Alpha").performClick()
+        composeRule.onNodeWithText("Alpha").performClick()
         assertTop(Screen.Browse(page))
         composeRule.onNodeWithText(page).assertIsDisplayed()
 

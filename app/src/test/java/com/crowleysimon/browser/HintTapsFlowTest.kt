@@ -65,7 +65,7 @@ class HintTapsFlowTest : FlowTestBase() {
     fun homeMoreHintPushesMoreCarryingTheFocusedUrl() {
         history(page, "Alpha", 1_000L)
         awaitHome()
-        awaitText("1 Alpha")
+        awaitText("Alpha")
 
         // `* More` is wired to controller.handleKey(Star), the same call the
         // key makes; the selected row's url rides along for the destructive
@@ -78,13 +78,10 @@ class HintTapsFlowTest : FlowTestBase() {
 
     @Test
     fun homeFilterHintCyclesFilterAddressBackHintPopsAndBrowseLinkModeOmitsTheInertOneNineHint() {
-        // Home: the focused filter bar's ◀▶ Filter chip runs the same cycle as
-        // Left/Right instead of being an inert placeholder.
+        // Home: recessed tabs switch directly on tap (Recents -> Bookmarks).
         history(page, "Alpha", 1_000L)
         awaitHome()
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(str(R.string.hint_filter))
+        composeRule.onNodeWithText(str(R.string.home_filter_bookmarks))
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
@@ -93,8 +90,7 @@ class HintTapsFlowTest : FlowTestBase() {
 
         // Address: after Back releases the field and the suggestions own focus,
         // tapping Back Close runs the same pop as the hardware Back.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.KEYCODE_CALL)
         awaitText(str(R.string.address_hint))
         key(KeyEvent.KEYCODE_BACK)
         composeRule.waitForIdle()
@@ -157,9 +153,8 @@ class HintTapsFlowTest : FlowTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Example news story").assertIsSelected()
 
-        // The visible OK hint must open that selected suggestion, not re-run the
-        // typed-text branch (which has nothing typed here).
-        composeRule.onNodeWithTag("hint-OK").performClick()
+        // Pressing OK opens the selected suggestion (self-evident OK Open hint is omitted in v2).
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.waitForIdle()
 
         assertTop(Screen.Browse("https://news.example/story"))
@@ -192,7 +187,7 @@ class HintTapsFlowTest : FlowTestBase() {
         val webView = openPage()
         runBlocking { assertEquals(false, settings.nightMode.first()) }
 
-        composeRule.onNodeWithText(str(R.string.hint_night)).performClick()
+        key(KeyEvent.KEYCODE_POUND)
 
         // The store settles asynchronously and the screen's effect follows it.
         repeat(100) {

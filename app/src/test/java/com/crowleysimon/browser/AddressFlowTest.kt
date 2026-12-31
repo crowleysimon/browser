@@ -421,11 +421,8 @@ class AddressFlowTest : FlowTestBase() {
         composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
         composeRule.onNodeWithText("Search for news").assertIsSelected()
 
-        // And the bar describes that state instead of going blank.
-        composeRule.onNodeWithTag("hint-OK").assertIsDisplayed()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        // And the bar describes the non-obvious list controls (OK Open is omitted in v2).
         composeRule.onNodeWithTag("hint-▲").assertIsDisplayed()
-        // Literal on purpose: this test is the proof for the change.
         composeRule.onNodeWithText("Field").assertIsDisplayed()
         composeRule.onNodeWithTag("hint-Back").assertIsDisplayed()
         composeRule.onNodeWithText("Close").assertIsDisplayed()

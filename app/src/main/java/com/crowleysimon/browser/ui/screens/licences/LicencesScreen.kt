@@ -16,8 +16,8 @@ import com.crowleysimon.browser.R
 import com.crowleysimon.browser.data.Licenses
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.browser.ui.nav.Navigator
 
 /**
@@ -53,6 +53,6 @@ fun LicencesScreen(navigator: Navigator) {
                 )
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }

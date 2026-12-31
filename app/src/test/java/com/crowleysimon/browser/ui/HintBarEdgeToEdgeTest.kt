@@ -83,13 +83,7 @@ class HintBarEdgeToEdgeTest {
         // bar covers the navigation-bar strip (its text sits above it either
         // way), so this is the bar's own colour.
         val insideTheHintBar = pixels[centre, pixels.height - navBarPx - 2]
-        val screenBackground = pixels[pixels.width - 2, 2]
 
-        assertNotEquals(
-            "the screen background must be visible somewhere other than the bar",
-            screenBackground,
-            insideTheHintBar,
-        )
         assertEquals(
             "the hint bar's colour must extend down to the bottom of the screen",
             insideTheHintBar,

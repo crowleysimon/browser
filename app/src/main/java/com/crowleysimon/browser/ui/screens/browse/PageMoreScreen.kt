@@ -25,9 +25,9 @@ import com.crowleysimon.browser.web.DiscoveredFeed
 import com.crowleysimon.browser.web.UrlRules
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 
@@ -194,6 +194,6 @@ fun PageMoreContent(
                 }
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }

@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +48,10 @@ import com.crowleysimon.browser.ui.LocalAppController
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.numberShortcut
 import com.crowleysimon.family.ui.input.numberedSemantics
@@ -130,11 +133,17 @@ fun HomeScreen(
         onSelectedChange = { selected = it },
         onAddressRowFocusedChange = {
             addressRowFocused = it
-            if (it) focusRegion = HomeFocusRegion.Address
+            if (it) {
+                filterFocused = false
+                focusRegion = HomeFocusRegion.Address
+            }
         },
         onFilterFocusedChange = {
             filterFocused = it
-            if (it) focusRegion = HomeFocusRegion.Filter
+            if (it) {
+                addressRowFocused = false
+                focusRegion = HomeFocusRegion.Filter
+            }
         },
         onListFocusedChange = { focusRegion = HomeFocusRegion.List },
         onActivateRow = viewModel::activate,
@@ -158,7 +167,7 @@ fun HomeScreen(
                 viewModel.openTabs()
                 return@onPreviewKeyEvent true
             }
-            if (focusRegion == HomeFocusRegion.List) {
+            if (focusRegion == HomeFocusRegion.List || state.filter != HomeFilter.BOOKMARKS) {
                 return@onPreviewKeyEvent false
             }
             val number = event.key.numberShortcut() ?: return@onPreviewKeyEvent false
@@ -256,6 +265,7 @@ fun HomeContent(
                 )
             }
         }
+        Spacer(Modifier.height(6.dp))
         // Up from the filter returns to the address row before the filter bar
         // sees the key (parent preview handlers run first).
         Box(
@@ -312,72 +322,64 @@ fun HomeContent(
                 modifier = Modifier.weight(1f),
             )
         } else {
-            val indexed = state.current.mapIndexed { index, row -> index to row }
-            DpadList(
-                items = indexed,
-                keyOf = { (_, row) -> row.id },
-                selectedIndex = selected,
-                onSelectedIndexChange = onSelectedChange,
-                onConfirm = { (_, row) -> onActivateRow(row.url) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .onFocusChanged { if (it.isFocused) onListFocusedChange() },
-                focusRequester = listFocus,
-                autoFocus = false,
-                numberedItems = indexed.size.coerceAtMost(9),
-                onVerticalMove = { index, down ->
-                    if (!down && index == 0) {
-                        onAddressRowFocusedChange(true)
-                        addressRowFocus.requestFocus()
+            key(state.filter) {
+                val numbered = state.filter == HomeFilter.BOOKMARKS
+                val indexed = state.current.mapIndexed { index, row -> index to row }
+                DpadList(
+                    items = indexed,
+                    keyOf = { (_, row) -> "${state.filter.name}:${row.id}" },
+                    selectedIndex = selected,
+                    onSelectedIndexChange = onSelectedChange,
+                    onConfirm = { (_, row) -> onActivateRow(row.url) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onFocusChanged { if (it.isFocused) onListFocusedChange() },
+                    focusRequester = listFocus,
+                    autoFocus = false,
+                    numberedItems = if (numbered) indexed.size.coerceAtMost(9) else 0,
+                    onVerticalMove = { index, down ->
+                        if (!down && index == 0) {
+                            onAddressRowFocusedChange(true)
+                            addressRowFocus.requestFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    onHorizontal = { _ ->
+                        onCycleFilter()
                         true
-                    } else {
-                        false
+                    },
+                ) { (index, item), focused ->
+                    FocusableRow(
+                        focused = focused,
+                        shortcutNumber = if (numbered) shortcutNumberFor(index) else null,
+                        hideShortcutSemantics = numbered,
+                        onClick = { onActivateRow(item.url) },
+                    ) {
+                        Text(
+                            text = item.title,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = if (numbered) Modifier.numberedSemantics(index, item.title) else Modifier,
+                        )
+                        MutedText(text = item.url)
                     }
-                },
-                onHorizontal = { _ ->
-                    onCycleFilter()
-                    true
-                },
-            ) { (index, item), focused ->
-                FocusableRow(
-                    focused = focused,
-                    shortcutNumber = shortcutNumberFor(index),
-                    hideShortcutSemantics = true,
-                    onClick = { onActivateRow(item.url) },
-                ) {
-                    Text(
-                        text = item.title,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.numberedSemantics(index, item.title),
-                    )
-                    MutedText(text = item.url)
                 }
             }
         }
-        val hints = buildList {
-            if (filterFocused) {
-                // Both chips are always drawn, but only the focused bar tells a
-                // keypad user that Left/Right swaps the active filter.
-                add(
-                    Hint(
-                        key = "◀▶",
-                        label = stringResource(R.string.hint_filter),
-                        onClick = onCycleFilter,
-                    ),
+        SoftkeyBar(
+            left = Softkey(key = "Call", label = stringResource(R.string.hint_address), onClick = onOpenAddress),
+            center = Softkey(key = "*", label = stringResource(R.string.hint_more), onClick = onMore),
+            right = if (state.tabCount > 0) {
+                Softkey(
+                    key = "0",
+                    label = stringResource(R.string.home_hint_tabs, state.tabCount),
+                    onClick = onOpenTabs,
                 )
-            }
-            add(Hint(key = "*", label = stringResource(R.string.hint_more), onClick = onMore))
-            if (state.tabCount > 0) {
-                add(
-                    Hint(
-                        key = "0",
-                        label = stringResource(R.string.home_hint_tabs, state.tabCount),
-                        onClick = onOpenTabs,
-                    ),
-                )
-            }
-        }
-        HintBar(hints = hints)
+            } else {
+                null
+            },
+        )
     }
 }

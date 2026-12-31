@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -97,9 +98,9 @@ class HomeScreenRenderTest {
         compose.onNodeWithText(str(R.string.home_filter_bookmarks))
             .assertIsDisplayed()
             .assertIsNotSelected()
-        // Numbered rows: the digit shortcut label a user relies on.
-        compose.onNodeWithText("1 Alpha").assertIsDisplayed()
-        compose.onNodeWithText("2 Beta").assertIsDisplayed()
+        // Unbounded Recents stream omits 1–9 index chips so titles get full width.
+        compose.onNodeWithText("Alpha").assertIsDisplayed()
+        compose.onNodeWithText("Beta").assertIsDisplayed()
         compose.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
         compose.assertHintBarPinned(str(R.string.hint_more))
     }
@@ -153,6 +154,21 @@ class HomeScreenRenderTest {
         compose.waitForIdle()
 
         assertEquals(Screen.Address, navigator.top)
+    }
+
+    @Test
+    fun homeScreen_tappingBookmarksMovesFocusFromAddressToFilterOnly() {
+        show()
+
+        // Address owns focus on entry; tapping a tab must move real focus to
+        // the tab bar so the address row drops its focus ring.
+        compose.onNodeWithText(str(R.string.home_address)).assertIsSelected()
+        compose.onNodeWithText(str(R.string.home_filter_bookmarks)).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(str(R.string.home_filter_bookmarks)).assertIsSelected()
+        compose.onNodeWithTag("home-tabs-focused").assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_address)).assertIsNotSelected()
     }
 
     @Test

@@ -6,10 +6,13 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crowleysimon.browser.reader.ReaderDocument
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,5 +153,43 @@ class BrowserWebViewClientTest {
             .shouldInterceptRequest(webView(), FakeRequest("https://ads.example.com/x.png"))
         assertEquals(null, response)
         assertEquals(0, events.blocked)
+    }
+
+    @Test
+    fun shouldInterceptRequest_doesNotTouchWebViewOffMainThread() {
+        val events = FakeEvents()
+        val browserClient = client(events, hosts = setOf("ads.example.com"))
+        val view = object : WebView(ApplicationProvider.getApplicationContext()) {
+            override fun getUrl(): String? =
+                throw AssertionError("WebView.getUrl() must only be called on the main thread")
+        }
+        var failure: Throwable? = null
+        val worker = Thread {
+            failure = runCatching {
+                browserClient.shouldInterceptRequest(view, FakeRequest("https://ads.example.com/x.png"))
+            }.exceptionOrNull()
+        }
+        worker.start()
+        worker.join(5_000)
+        assertFalse("interception worker hung", worker.isAlive)
+        assertNull("shouldInterceptRequest touched the WebView off the main thread", failure)
+    }
+
+    @Test
+    fun shouldInterceptRequest_blocksReaderSubresourcesFromTrackedPageUrl() {
+        val events = FakeEvents()
+        val browserClient = client(events)
+        val view = webView()
+        browserClient.onPageFinished(view, ReaderDocument.BASE_URL)
+
+        val subresource = browserClient.shouldInterceptRequest(
+            view,
+            FakeRequest("https://one.example/tracker.png", mainFrame = false),
+        )
+        assertEquals(403, subresource?.statusCode)
+        assertNull(
+            "outgoing main-frame navigation from Reader must stay available",
+            browserClient.shouldInterceptRequest(view, FakeRequest("https://one.example/", mainFrame = true)),
+        )
     }
 }

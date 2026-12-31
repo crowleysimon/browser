@@ -61,7 +61,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         // Back lands on Home showing the newly recorded visit.
         pressBack()
         assertTop(Screen.Home)
-        awaitText("1 Recovered Page")
+        awaitText("Recovered Page")
     }
 
     @Test
@@ -91,7 +91,7 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
         // Seed an earlier valid visit that must NOT be retracted.
         val earlierUrl = "https://valid.example/"
         history(earlierUrl, "Valid Site", 1_000L)
-        awaitText("1 Valid Site")
+        awaitText("Valid Site")
 
         val webView = openViaAddress("badcert.example")
         val badUrl = "https://badcert.example"

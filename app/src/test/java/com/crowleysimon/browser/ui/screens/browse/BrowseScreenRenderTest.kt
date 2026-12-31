@@ -171,17 +171,9 @@ class BrowseScreenRenderTest {
         navigator.push(Screen.Browse("https://example.org"))
         show()
 
-        // Read/Night/Save/Address/Links/Reload — dropping one would strand a
-        // feature the user can only otherwise reach by remembering the key.
-        // Address replaced text zoom because a new URL is the page's primary
-        // action; zoom also has a Settings row.
-        listOf(
-            R.string.hint_read,
-            R.string.hint_night,
-            R.string.hint_save,
-            R.string.hint_links,
-            R.string.hint_reload,
-        ).forEach { id -> compose.onNodeWithText(str(id)).assertIsDisplayed() }
+        // Read/Address/More are in the 3-zone SoftkeyBar; zoom stays in Settings.
+        compose.onNodeWithText(str(R.string.hint_read)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
         compose.onNodeWithText("Address").assertIsDisplayed()
         compose.onAllNodesWithText(str(R.string.hint_zoom)).assertCountEquals(0)
     }
@@ -347,7 +339,7 @@ class BrowseScreenRenderTest {
         compose.waitForIdle()
         compose.onNodeWithText("Example Domain").assertDoesNotExist()
 
-        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        pressDpad(KeyEvent.KEYCODE_2)
         compose.waitForIdle()
 
         compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
@@ -364,7 +356,7 @@ class BrowseScreenRenderTest {
         show(vm = vm)
 
         compose.runOnUiThread { controller.dpadHandler?.invoke(KeyEvent.KEYCODE_1, true) }
-        compose.onNodeWithText(str(R.string.hint_night)).performClick()
+        compose.runOnUiThread { controller.handleKey(HardwareKey.Pound) }
         compose.waitForIdle()
 
         assertEquals(90, vm.state.value.zoom)
@@ -403,7 +395,7 @@ class BrowseScreenRenderTest {
         val vm = vm()
         show(vm = vm)
 
-        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        pressDpad(KeyEvent.KEYCODE_2)
         compose.waitForIdle()
 
         compose.onNodeWithText(str(R.string.browse_saved)).assertIsDisplayed()
@@ -434,7 +426,7 @@ class BrowseScreenRenderTest {
         // and saved message are all on the strip before the refusal.
         vm.onTitle("Previous page")
         repeat(2) { vm.onBlockedRequest() }
-        compose.onNodeWithText(str(R.string.hint_save)).performClick()
+        pressDpad(KeyEvent.KEYCODE_2)
         compose.waitForIdle()
         compose.onNodeWithText("Previous page").assertIsDisplayed()
         compose.onNodeWithText("one.example").assertIsDisplayed()
@@ -682,10 +674,10 @@ class BrowseScreenRenderTest {
         compose.waitForIdle()
 
         assertEquals(1, vm.state.value.reloadToken)
-        // Literal so the assertion still compiles when the production change
-        // that adds the hint string is reverted.
-        compose.onNodeWithText("Reload").assertIsDisplayed()
-        compose.onNodeWithText("Reload").performClick()
+        // Pressing 8 again reloads a second time (Reload moved off the 3-zone SoftkeyBar).
+        compose.runOnUiThread {
+            controller.dpadHandler?.invoke(KeyEvent.KEYCODE_8, true)
+        }
         compose.waitForIdle()
         assertEquals(2, vm.state.value.reloadToken)
     }

@@ -29,10 +29,10 @@ import com.crowleysimon.browser.ui.nav.HardwareKey
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 
@@ -170,17 +170,15 @@ fun TabsContent(
                 }
             }
         }
-        val hints = if (state.rows.isEmpty()) {
-            listOf(
-                Hint(key = "*", label = stringResource(R.string.hint_new_tab), onClick = onNewTab),
+        if (state.rows.isEmpty()) {
+            SoftkeyBar(
+                center = Softkey(key = "*", label = stringResource(R.string.hint_new_tab), onClick = onNewTab),
             )
         } else {
-            listOf(
-                Hint(key = "OK", label = stringResource(R.string.hint_open), onClick = onOpenSelected),
-                Hint(key = "*", label = stringResource(R.string.hint_new_tab), onClick = onNewTab),
-                Hint(key = "#", label = stringResource(R.string.hint_close_tab), onClick = onCloseSelected),
+            SoftkeyBar(
+                center = Softkey(key = "*", label = stringResource(R.string.hint_new_tab), onClick = onNewTab),
+                right = Softkey(key = "#", label = stringResource(R.string.hint_close_tab), onClick = onCloseSelected),
             )
         }
-        HintBar(hints = hints)
     }
 }

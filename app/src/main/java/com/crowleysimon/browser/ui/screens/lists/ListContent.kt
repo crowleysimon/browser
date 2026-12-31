@@ -14,10 +14,10 @@ import com.crowleysimon.browser.R
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.MutedText
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 
@@ -80,11 +80,11 @@ fun ListContent(
                 }
             }
         }
-        HintBar(
-            hints = if (showMoreHint) {
-                listOf(Hint(key = "*", label = moreLabel, onClick = onMore))
+        SoftkeyBar(
+            center = if (showMoreHint) {
+                Softkey(key = "*", label = moreLabel, onClick = onMore)
             } else {
-                emptyList()
+                null
             },
         )
     }

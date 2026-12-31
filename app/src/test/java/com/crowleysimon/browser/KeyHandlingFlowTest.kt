@@ -170,7 +170,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
         history("https://one.example/", "Visited page", 1_000L)
         bookmark("https://saved.example/", "Saved page", 1_000L)
         awaitHome()
-        awaitText("1 Visited page")
+        awaitText("Visited page")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         // Four activations of a two-state cycle would land back on Recents, so
@@ -186,9 +186,16 @@ class KeyHandlingFlowTest : FlowTestBase() {
 
     @Test
     fun aHeldDigitActivatesOneRowExactlyOnce() {
-        fivePages()
+        bookmark("https://one.example/", "Alpha", 1_000L)
+        bookmark("https://two.example/", "Bravo", 2_000L)
+        bookmark("https://three.example/", "Charlie", 3_000L)
+        bookmark("https://four.example/", "Delta", 4_000L)
+        bookmark("https://five.example/", "Echo", 5_000L)
         awaitHome()
-        intoList()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitText("1 Echo")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
 
         // The digit shortcut is an action, so a held 2 must not re-activate it.
         held(KeyEvent.KEYCODE_2, repeats = 3)
@@ -438,7 +445,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun backPopsOneScreenAtATime() {
         fivePages()
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
         intoList()
         key(KeyEvent.KEYCODE_STAR)
         // Destination-unique: "1 Bookmarks" is rendered only by the More menu,
@@ -459,7 +466,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
     fun theSelectionSurvivesAMenuRoundTrip() {
         fivePages()
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
         intoList()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_STAR)
@@ -471,7 +478,7 @@ class KeyHandlingFlowTest : FlowTestBase() {
 
         key(KeyEvent.KEYCODE_BACK)
         awaitHome()
-        awaitText("1 Echo")
+        awaitText("Echo")
 
         // The remembered selection is read back by pushing the menu again, which
         // is the only route to the selected row's url.

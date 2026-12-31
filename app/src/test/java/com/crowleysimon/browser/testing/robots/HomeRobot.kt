@@ -67,7 +67,7 @@ class HomeRobot(private val flow: FlowTestBase) {
     fun openFirstRecent(url: String, title: String, visitedAt: Long = 1_000L): WebView {
         flow.history(url, title, visitedAt)
         awaitShown()
-        flow.awaitText("1 $title")
+        flow.awaitText(title)
         intoList()
         flow.key(KeyEvent.KEYCODE_DPAD_CENTER)
         flow.assertTop(Screen.Browse(url))
