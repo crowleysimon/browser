@@ -101,8 +101,10 @@ class BlocklistUpdater(
         val buffer = Buffer()
         var total = 0L
         try {
-            while (source.read(buffer, 8_192) != -1L) {
-                total += buffer.size
+            while (true) {
+                val newlyReadBytes = source.read(buffer, 8_192)
+                if (newlyReadBytes == -1L) break
+                if (newlyReadBytes > 0L) total += newlyReadBytes
                 if (total > maxBytes) throw TooLarge()
                 kotlinx.coroutines.runBlocking { ensureActive() }
             }

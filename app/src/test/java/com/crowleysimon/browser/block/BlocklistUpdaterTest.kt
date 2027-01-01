@@ -10,9 +10,19 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,4 +198,122 @@ class BlocklistUpdaterTest {
         assertFalse(File(dir, BlocklistLoader.FILE_NAME + ".part").exists())
     }
 
+    @Test fun exactMaxBytesAcceptsWholeAndSegmentedReadsIdentically() = runBlocking {
+        val body = asciiBody(8_000)
+        val bodyBytes = body.toByteArray(Charsets.US_ASCII)
+        assertEquals(8_000, bodyBytes.size)
+        val target = File(context.filesDir, BlocklistLoader.FILE_NAME)
+        val part = File(context.filesDir, BlocklistLoader.FILE_NAME + ".part")
+        val wholeBody = CappedResponseBody(bodyBytes, readCap = 8_000)
+        val segmentedBody = CappedResponseBody(bodyBytes, readCap = 2_048)
+
+        val wholeResult = syntheticUpdater(wholeBody).update(SYNTHETIC_URL)
+        assertEquals(BlocklistUpdater.UpdateResult.Ok(3), wholeResult)
+        assertEquals(body, target.readText())
+        assertEquals(setOf("a.example", "b.example", "c.example"), state.hosts)
+        assertFalse(part.exists())
+        val wholeContents = target.readText()
+        val wholeHosts = state.hosts
+
+        val segmentedResult = syntheticUpdater(segmentedBody).update(SYNTHETIC_URL)
+        assertEquals(BlocklistUpdater.UpdateResult.Ok(3), segmentedResult)
+        assertEquals(wholeContents, target.readText())
+        assertEquals(wholeHosts, state.hosts)
+        assertFalse(part.exists())
+
+        assertEquals(listOf(8_000L), wholeBody.readSizes)
+        assertEquals(listOf(2_048L, 2_048L, 2_048L, 1_856L), segmentedBody.readSizes)
+        assertEquals(1, wholeBody.eofCount)
+        assertEquals(1, segmentedBody.eofCount)
+    }
+
+    @Test fun oversizeBodyRejectsBothReadShapesAndPreservesPreviousGood() = runBlocking {
+        val priorGood = "prior-a.example\nprior-b.example\nprior-c.example\n"
+        val priorHosts = BlocklistRules.parse(priorGood)
+        val target = File(context.filesDir, BlocklistLoader.FILE_NAME).apply { writeText(priorGood) }
+        val part = File(context.filesDir, BlocklistLoader.FILE_NAME + ".part")
+        state.hosts = priorHosts
+        val bodyBytes = asciiBody(8_001).toByteArray(Charsets.US_ASCII)
+        assertEquals(8_001, bodyBytes.size)
+
+        for (readCap in listOf(8_000, 2_048)) {
+            val result = syntheticUpdater(CappedResponseBody(bodyBytes, readCap)).update(SYNTHETIC_URL)
+            assertEquals(
+                "read cap $readCap must reject actual bytes above the boundary",
+                BlocklistUpdater.UpdateResult.Failure("response exceeds 8000 bytes"),
+                result,
+            )
+            assertEquals(priorGood, target.readText())
+            assertEquals(priorHosts, state.hosts)
+            assertFalse(part.exists())
+        }
+    }
+
+    private fun asciiBody(size: Int): String {
+        val hosts = "a.example\nb.example\nc.example\n"
+        val padding = size - hosts.length - 2
+        require(padding >= 0)
+        return hosts + "#" + "x".repeat(padding) + "\n"
+    }
+
+    private fun syntheticUpdater(responseBody: CappedResponseBody): BlocklistUpdater {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "text/plain; charset=utf-8")
+                    .header("Content-Length", responseBody.contentLength().toString())
+                    .header("X-Test-Response", "c1-fixed-response")
+                    .body(responseBody)
+                    .build()
+            }
+            .build()
+        return BlocklistUpdater(
+            client = client,
+            filesDir = context.filesDir,
+            clock = clock,
+            loader = loader,
+            minHosts = 3,
+            maxBytes = 8_000,
+            listUrl = SYNTHETIC_URL,
+        )
+    }
+
+    private class CappedResponseBody(
+        body: ByteArray,
+        private val readCap: Int,
+    ) : ResponseBody() {
+        private val delegate = Buffer().write(body)
+        private val size = body.size.toLong()
+        val readSizes = mutableListOf<Long>()
+        var eofCount = 0
+            private set
+
+        private val cappedSource = object : Source {
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                val read = delegate.read(sink, minOf(byteCount, readCap.toLong()))
+                if (read == -1L) eofCount++ else readSizes += read
+                return read
+            }
+
+            override fun timeout(): Timeout = delegate.timeout()
+
+            override fun close() = delegate.close()
+        }
+        private val bufferedSource = cappedSource.buffer()
+
+        override fun contentType(): MediaType = "text/plain; charset=utf-8".toMediaType()
+
+        override fun contentLength(): Long = size
+
+        override fun source(): BufferedSource = bufferedSource
+    }
+
+    private companion object {
+        const val SYNTHETIC_URL = "https://blocklist.test/list"
+    }
 }
+
