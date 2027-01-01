@@ -53,6 +53,7 @@
     <!-- Browse -->
     <string name="browse_error_title">Page failed to load</string>
     <string name="browse_error_https">HTTPS only — this site is not available over a secure connection</string>
+    <string name="browse_error_invalid_url">This address is not valid</string>
     <string name="browse_error_retry_hint">Press OK to retry, Back to leave</string>
     <string name="browse_error_edit_hint">Press OK to edit the address, Back to leave</string>
     <string name="browse_error_retry_action">Retry</string>

@@ -15,6 +15,17 @@ object UrlRules {
     private val explicitScheme = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""")
     private val externalFeedSchemes = setOf("feed", "itpc", "pcast", "podcast", "podcasts")
 
+    /** True when a typed HTTP(S) URL has no authority before any path, query or fragment. */
+    fun isWebUrlWithEmptyAuthority(url: String): Boolean {
+        val trimmed = url.trim()
+        val remainder = when {
+            trimmed.startsWith("http://", ignoreCase = true) -> trimmed.substring(7)
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed.substring(8)
+            else -> return false
+        }
+        return remainder.isEmpty() || remainder[0] in charArrayOf('/', '?', '#')
+    }
+
     /** True when the typed text should be treated as a URL, not a search query. */
     fun isLikelyUrl(input: String): Boolean {
         val text = input.trim()

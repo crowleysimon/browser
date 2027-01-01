@@ -1,10 +1,17 @@
 package com.crowleysimon.browser
 
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.browser.testing.FlowTestBase
 import com.crowleysimon.browser.ui.nav.HomeFilter
 import com.crowleysimon.browser.ui.nav.Screen
@@ -13,10 +20,12 @@ import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -32,6 +41,75 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
     private fun openViaAddress(domain: String): WebView = browse.openViaAddress(domain)
 
     private fun historyRows() = runBlocking { database.historyDao().all().first() }
+
+    @Test
+    fun malformedInvalid_waitsForEdit_preservesPriorHistory_andRecreatesError() {
+        val invalidUrl = "https://"
+        val priorUrl = "https://prior.example/"
+        history(priorUrl, "Prior", 1_000L)
+        awaitText("Prior")
+
+        // ErrorPane removes AndroidView on the production result. Retain only
+        // the actual attached WebView; no registry or replacement shadow is
+        // invented. Compose must not be queried from its mid-layout callback.
+        val observedGroups = mutableSetOf<ViewGroup>()
+        var attachedWebView: WebView? = null
+        fun observeAttached(view: View) {
+            if (view is WebView) attachedWebView = view
+            if (view is ViewGroup && observedGroups.add(view)) {
+                for (index in 0 until view.childCount) observeAttached(view.getChildAt(index))
+                view.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+                    override fun onChildViewAdded(parent: View?, child: View?) {
+                        child?.let(::observeAttached)
+                    }
+
+                    override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+                })
+            }
+        }
+
+        try {
+            observeAttached(composeRule.activity.window.decorView)
+            address.open(KeyEvent.KEYCODE_CALL)
+            address.type("https://")
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTop(Screen.Browse(invalidUrl))
+            val webView = checkNotNull(attachedWebView) { "the real submitted WebView was not attached" }
+            assertNotEquals("raw invalid URL must not be loaded", invalidUrl, shadowOf(webView).lastLoadedUrl)
+            composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_invalid_url), substring = true)
+                .assertIsDisplayed()
+            composeRule.onNode(
+                hasText(str(R.string.browse_error_edit_action))
+                    and hasAnyAncestor(hasTestTag("browse-page")),
+            ).assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_https)).assertDoesNotExist()
+            assertEquals(listOf(priorUrl), historyRows().map { it.url })
+
+            composeRule.activityRule.scenario.recreate()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_invalid_url), substring = true)
+                .assertIsDisplayed()
+            composeRule.onNode(
+                hasText(str(R.string.browse_error_edit_action))
+                    and hasAnyAncestor(hasTestTag("browse-page")),
+            ).assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_https)).assertDoesNotExist()
+            assertEquals(listOf(priorUrl), historyRows().map { it.url })
+
+            composeRule.onNode(
+                hasText(str(R.string.browse_error_edit_action))
+                    and hasAnyAncestor(hasTestTag("browse-page")),
+            ).performClick()
+            assertTop(Screen.Address)
+            composeRule.onNode(hasSetTextAction()).assertTextEquals(invalidUrl)
+        } finally {
+            observedGroups.forEach { it.setOnHierarchyChangeListener(null) }
+        }
+    }
 
     @Test
     fun failedLoadSuppressesHistoryAndRetryRecoveryRecordsVisitOnHome() {
