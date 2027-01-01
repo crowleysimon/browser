@@ -78,6 +78,8 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
             assertNotEquals("raw invalid URL must not be loaded", invalidUrl, shadowOf(webView).lastLoadedUrl)
             composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
                 .assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_invalid_url), substring = true)
+                .assertIsDisplayed()
             composeRule.onNode(
                 hasText(str(R.string.browse_error_edit_action))
                     and hasAnyAncestor(hasTestTag("browse-page")),
@@ -88,6 +90,8 @@ class BrowseErrorHistoryFlowTest : FlowTestBase() {
             composeRule.activityRule.scenario.recreate()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(str(R.string.browse_error_title), substring = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithText(str(R.string.browse_error_invalid_url), substring = true)
                 .assertIsDisplayed()
             composeRule.onNode(
                 hasText(str(R.string.browse_error_edit_action))
