@@ -425,6 +425,20 @@ class BrowseViewModel @Inject constructor(
             .any { candidate -> sameDocument(url, candidate) }
     }
 
+    fun onInvalidWebAddress(url: String) {
+        if (failureTouchesReader(url)) invalidateReader()
+        loadFailed = true
+        retractRecordedVisit(url)
+        _state.value = _state.value.copy(
+            title = "",
+            blockedCount = 0,
+            refusedUrl = url,
+            error = "invalid_address",
+            status = null,
+            feeds = emptyList(),
+        )
+    }
+
     override fun onHttpRefused(url: String) {
         if (failureTouchesReader(url)) invalidateReader()
         loadFailed = true

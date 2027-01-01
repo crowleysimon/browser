@@ -80,6 +80,49 @@ class UrlRulesTest {
     }
 
     @Test
+    fun emptyWebAuthority_matchesOnlyMissingAuthority() {
+        listOf(
+            "https://",
+            "http://",
+            "  HTTPS://  ",
+            "https:///path",
+            "HTTP://?query",
+            "Https://#fragment",
+        ).forEach {
+            assertTrue(it, UrlRules.isWebUrlWithEmptyAuthority(it))
+        }
+        listOf(
+            "",
+            "   ",
+            "https://example.com",
+            "https://example.com/path?q=1",
+            "http://example.org/?a",
+            "https://example.com:8443/",
+            "example.com",
+            "localhost:8080",
+            "192.168.1.1",
+            "ftp://",
+            "feed://example.com",
+            "httpx://",
+            "https:example.com",
+            "https:// example.com",
+        ).forEach {
+            assertFalse(it, UrlRules.isWebUrlWithEmptyAuthority(it))
+        }
+    }
+
+    @Test
+    fun malformedHttps_leavesExistingIntentNormalizationHostAndSecurityRulesUnchanged() {
+        assertTrue(UrlRules.isLikelyUrl("https://"))
+        assertEquals("https://", UrlRules.normalize("https://"))
+        assertNull(UrlRules.hostOf("https://"))
+        assertFalse(UrlRules.requiresHttpsRefusal("https://"))
+        assertTrue(UrlRules.requiresHttpsRefusal("http://example.com"))
+        assertEquals("https://example.com/path?q=1", UrlRules.normalize("https://example.com/path?q=1"))
+        assertEquals("example.com", UrlRules.hostOf("https://example.com/path?q=1"))
+    }
+
+    @Test
     fun hostOf_extractsLowercaseHost() {
         assertEquals("example.com", UrlRules.hostOf("https://Example.com/path"))
         assertEquals("sub.example.co.uk", UrlRules.hostOf("https://sub.example.co.uk:8080/a"))

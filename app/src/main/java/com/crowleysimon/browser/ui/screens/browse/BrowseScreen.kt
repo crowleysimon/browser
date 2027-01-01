@@ -175,6 +175,8 @@ fun BrowseScreen(
     val loadOrRestoreActiveTab: (String) -> Unit = { url ->
         if (url.isNotEmpty() && UrlRules.requiresHttpsRefusal(url)) {
             viewModel.onHttpRefused(url)
+        } else if (UrlRules.isWebUrlWithEmptyAuthority(url)) {
+            viewModel.onInvalidWebAddress(url)
         } else {
             val saved = viewModel.activeTabWebViewState()
             if (saved == null || webView.restoreState(saved) == null) {
@@ -770,10 +772,15 @@ private fun ErrorPane(
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val reason = if (state.refusedUrl != null) {
-            stringResource(R.string.browse_error_https)
-        } else {
-            stringResource(R.string.browse_error_title) + "\n" + (state.error ?: "")
+        val reason = when {
+            state.refusedUrl != null && state.error == "insecure" -> {
+                stringResource(R.string.browse_error_https)
+            }
+            state.refusedUrl != null && state.error == "invalid_address" -> {
+                stringResource(R.string.browse_error_title) + "\n" +
+                    stringResource(R.string.browse_error_invalid_url)
+            }
+            else -> stringResource(R.string.browse_error_title) + "\n" + (state.error ?: "")
         }
         Text(
             text = reason,
